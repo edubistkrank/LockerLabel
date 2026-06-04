@@ -15,6 +15,24 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
     private TMP_InputField inputField;
     private string originalText = string.Empty;
     private bool isOpen;
+    private bool closing;
+
+    protected override void Update()
+    {
+        base.Update();
+
+        if (!isOpen || closing || !selected)
+        {
+            return;
+        }
+
+        if (GameInput.GetButtonDown(GameInput.Button.UIMenu) || GameInput.GetButtonDown(GameInput.Button.UICancel))
+        {
+            closing = true;
+            GameInput.ClearInput();
+            Close(false);
+        }
+    }
 
     internal static void Show(LockerLabelController controller, string initialText, int maxChars, Action<string> submit)
     {
@@ -103,6 +121,7 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         CreateOkRow(container, template);
 
         isOpen = true;
+        closing = false;
     }
 
     private void CreateInputRow(RectTransform parent, string initialText, int maxChars)
@@ -316,15 +335,16 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
     public bool OnButtonDown(GameInput.Button button)
     {
-        if (!isOpen)
+        if (!isOpen || closing)
         {
             return false;
         }
 
         if (button == GameInput.Button.UIMenu || button == GameInput.Button.UICancel)
         {
+            closing = true;
+            GameInput.ClearInput();
             Close(false);
-            GameInput.ClearInput(0);
             return true;
         }
 
@@ -344,6 +364,7 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         }
 
         isOpen = false;
+        closing = false;
         Deselect();
 
         onSubmit = null;
@@ -363,6 +384,12 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         base.OnSelect(lockMovement);
         gameObject.SetActive(true);
         FreezeTime.Begin(FreezeTime.Id.IngameMenu);
+        UWE.Utils.lockCursor = false;
+
+        if (FPSInputModule.current != null)
+        {
+            FPSInputModule.current.lockPauseMenu = true;
+        }
 
         if (inputField != null)
         {
@@ -376,12 +403,18 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         base.OnDeselect();
         FreezeTime.End(FreezeTime.Id.IngameMenu);
 
+        if (FPSInputModule.current != null)
+        {
+            FPSInputModule.current.lockPauseMenu = false;
+        }
+
         if (isOpen)
         {
             activeController?.UpdateLabelPreview(originalText);
         }
 
         isOpen = false;
+        closing = false;
 
         if (instance == this)
         {
