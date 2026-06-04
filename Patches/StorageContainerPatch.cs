@@ -1,4 +1,3 @@
-using System;
 using HarmonyLib;
 using LockerLabel.Components;
 
@@ -65,6 +64,7 @@ internal static class StorageContainerPatch
         }
 
         GameInput.ClearInput();
+        LockerLabelMenu.Show();
         return false;
     }
 
