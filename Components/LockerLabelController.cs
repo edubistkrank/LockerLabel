@@ -8,6 +8,50 @@ namespace LockerLabel.Components;
 
 internal sealed class LockerLabelController : MonoBehaviour
 {
+    private static readonly string[] TextPaletteHex =
+    {
+        "#FFFFFF", "#F5F5F5", "#E0E0E0", "#BDBDBD", "#9E9E9E", "#757575", "#616161", "#424242", "#212121", "#000000",
+        "#FFEBEE", "#FFCDD2", "#EF9A9A", "#E57373", "#EF5350", "#F44336", "#E53935", "#D32F2F", "#C62828", "#B71C1C",
+        "#FCE4EC", "#F8BBD0", "#F48FB1", "#F06292", "#EC407A", "#E91E63", "#D81B60", "#C2185B", "#AD1457", "#880E4F",
+        "#F3E5F5", "#E1BEE7", "#CE93D8", "#BA68C8", "#AB47BC", "#9C27B0", "#8E24AA", "#7B1FA2", "#6A1B9A", "#4A148C",
+        "#EDE7F6", "#D1C4E9", "#B39DDB", "#9575CD", "#7E57C2", "#673AB7", "#5E35B1", "#512DA8", "#4527A0", "#311B92",
+        "#E3F2FD", "#BBDEFB", "#90CAF9", "#64B5F6", "#42A5F5", "#2196F3", "#1E88E5", "#1976D2", "#1565C0", "#0D47A1",
+        "#E0F7FA", "#B2EBF2", "#80DEEA", "#4DD0E1", "#26C6DA", "#00BCD4", "#00ACC1", "#0097A7", "#00838F", "#006064",
+        "#E8F5E9", "#C8E6C9", "#A5D6A7", "#81C784", "#66BB6A", "#4CAF50", "#43A047", "#388E3C", "#2E7D32", "#1B5E20",
+        "#FFFDE7", "#FFF9C4", "#FFF59D", "#FFF176", "#FFEE58", "#FFEB3B", "#FDD835", "#FBC02D", "#F9A825", "#F57F17",
+        "#FFF3E0", "#FFE0B2", "#FFCC80", "#FFB74D", "#FFA726", "#FF9800", "#FB8C00", "#F57C00", "#EF6C00", "#E65100"
+    };
+
+    private static readonly Color[] TextPalette = BuildTextPalette();
+
+    private static Color[] BuildTextPalette()
+    {
+        Color[] full = new Color[TextPaletteHex.Length];
+        for (int i = 0; i < TextPaletteHex.Length; i++)
+        {
+            Color parsed;
+            if (!ColorUtility.TryParseHtmlString(TextPaletteHex[i], out parsed))
+            {
+                parsed = Color.white;
+            }
+
+            full[i] = parsed;
+        }
+
+        Color[] reduced = new Color[80];
+        int dst = 0;
+        for (int row = 0; row < 10; row++)
+        {
+            int baseIndex = row * 10;
+            for (int col = 2; col < 10; col++)
+            {
+                reduced[dst++] = full[baseIndex + col];
+            }
+        }
+
+        return reduced;
+    }
+
     private const string DefaultStorageLabelKey = "StorageLabel";
 
     private const string RuntimeLabelRootName = "LockerLabelVanilla";
@@ -18,22 +62,6 @@ internal sealed class LockerLabelController : MonoBehaviour
     private static readonly Vector3 WorldLabelLocalScale = Vector3.one * 0.01f;
 
     private static readonly FieldInfo ItemsContainerLabelField = typeof(ItemsContainer).GetField("_label", BindingFlags.Instance | BindingFlags.NonPublic);
-
-    private static readonly Color[] TextPalette =
-    {
-        Color.white,
-        new Color(0.62f, 0.62f, 0.62f, 1f),
-        new Color(0.08f, 0.08f, 0.08f, 1f),
-        new Color(0.9f, 0.22f, 0.22f, 1f),
-        new Color(0.95f, 0.55f, 0.2f, 1f),
-        new Color(0.95f, 0.85f, 0.25f, 1f),
-        new Color(0.3f, 0.75f, 0.34f, 1f),
-        new Color(0.2f, 0.75f, 0.78f, 1f),
-        new Color(0.3f, 0.55f, 0.95f, 1f),
-        new Color(0.57f, 0.43f, 0.86f, 1f),
-        new Color(0.9f, 0.42f, 0.72f, 1f),
-        new Color(0.72f, 0.52f, 0.35f, 1f)
-    };
 
     private static readonly Color[] BackgroundPalette =
     {
@@ -149,6 +177,35 @@ internal sealed class LockerLabelController : MonoBehaviour
     internal void CycleTextColorMode()
     {
         textColorMode = (textColorMode + 1) % TextPalette.Length;
+        ApplyVisualStyle();
+    }
+
+    internal int TextColorCount => TextPalette.Length;
+
+    internal Color GetTextColorAt(int index)
+    {
+        if (index < 0 || index >= TextPalette.Length)
+        {
+            return TextPalette[0];
+        }
+
+        return TextPalette[index];
+    }
+
+    internal void SetTextColorMode(int index)
+    {
+        if (TextPalette.Length == 0)
+        {
+            return;
+        }
+
+        int normalized = index % TextPalette.Length;
+        if (normalized < 0)
+        {
+            normalized += TextPalette.Length;
+        }
+
+        textColorMode = normalized;
         ApplyVisualStyle();
     }
 
