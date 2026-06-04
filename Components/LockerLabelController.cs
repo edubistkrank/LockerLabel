@@ -540,3 +540,11 @@ internal sealed class LockerLabelController : MonoBehaviour
         UpdateLabelVisibility();
     }
 }
+
+internal static class LockerLabelInput
+{
+    internal static bool IsRenameModifierPressed()
+    {
+        return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+    }
+}

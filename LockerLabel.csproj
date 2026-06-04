@@ -100,8 +100,6 @@
     </Reference>
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="Components\LockerLabelInput.cs" />
-    <Compile Include="Components\LockerLabelMenu.cs" />
     <Compile Include="Components\\LockerLabelController.cs" />
     <Compile Include="Patches\StorageContainerPatch.cs" />
     <Compile Include="Plugin.cs" />
