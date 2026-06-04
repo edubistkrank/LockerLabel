@@ -65,6 +65,13 @@ internal static class StorageContainerPatch
         }
 
         GameInput.ClearInput();
+
+        LockerLabelController controller = __instance.GetComponent<LockerLabelController>();
+        if (controller != null)
+        {
+            CustomLockerLabelPopup.Show(controller, controller.GetDisplayLabel(), 32, controller.SetCustomLabel);
+        }
+
         return false;
     }
 

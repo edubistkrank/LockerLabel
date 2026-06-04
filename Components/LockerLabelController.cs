@@ -517,6 +517,22 @@ internal sealed class LockerLabelController : MonoBehaviour
         return false;
     }
 
+    internal void SetCustomLabel(string newLabel)
+    {
+        customLabel = newLabel?.Trim() ?? string.Empty;
+        ApplyLabel();
+    }
+
+    internal void UpdateLabelPreview(string previewText)
+    {
+        customLabel = previewText?.Trim() ?? string.Empty;
+        ApplyLabel();
+    }
+
+    internal static void ClearActiveRenameSession()
+    {
+    }
+
     private void ApplyLabel()
     {
         if (storageContainer == null || storageContainer.container == null || ItemsContainerLabelField == null)
