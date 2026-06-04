@@ -1,0 +1,550 @@
+using System;
+using System.Reflection;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace LockerLabel.Components;
+
+internal sealed class LockerLabelController : MonoBehaviour
+{
+    private const string DefaultStorageLabelKey = "StorageLabel";
+
+    private const string RuntimeLabelRootName = "LockerLabelVanilla";
+    private const float LabelSizeScale = 0.20f;
+
+    private static readonly Vector3 WorldLabelLocalPosition = new(0f, 1.8f, 0.265f);
+    private static readonly Vector3 WorldLabelLocalEuler = new(0f, 180f, 0f);
+    private static readonly Vector3 WorldLabelLocalScale = Vector3.one * 0.01f;
+
+    private static readonly FieldInfo ItemsContainerLabelField = typeof(ItemsContainer).GetField("_label", BindingFlags.Instance | BindingFlags.NonPublic);
+
+    private static readonly Color[] TextPalette =
+    {
+        Color.white,
+        new Color(0.62f, 0.62f, 0.62f, 1f),
+        new Color(0.08f, 0.08f, 0.08f, 1f),
+        new Color(0.9f, 0.22f, 0.22f, 1f),
+        new Color(0.95f, 0.55f, 0.2f, 1f),
+        new Color(0.95f, 0.85f, 0.25f, 1f),
+        new Color(0.3f, 0.75f, 0.34f, 1f),
+        new Color(0.2f, 0.75f, 0.78f, 1f),
+        new Color(0.3f, 0.55f, 0.95f, 1f),
+        new Color(0.57f, 0.43f, 0.86f, 1f),
+        new Color(0.9f, 0.42f, 0.72f, 1f),
+        new Color(0.72f, 0.52f, 0.35f, 1f)
+    };
+
+    private static readonly Color[] BackgroundPalette =
+    {
+        new Color(1f, 1f, 1f, 0.65f),
+        new Color(0.5f, 0.5f, 0.5f, 0.65f),
+        new Color(0f, 0f, 0f, 0.65f),
+
+        new Color(1f, 1f, 1f, 1f),
+        new Color(0.5f, 0.5f, 0.5f, 1f),
+        new Color(0f, 0f, 0f, 1f),
+
+        new Color(0.9f, 0.22f, 0.22f, 0.65f),
+        new Color(0.95f, 0.55f, 0.2f, 0.65f),
+        new Color(0.3f, 0.75f, 0.34f, 0.65f),
+        new Color(0.3f, 0.55f, 0.95f, 0.65f),
+
+        new Color(0.9f, 0.22f, 0.22f, 1f),
+        new Color(0.95f, 0.55f, 0.2f, 1f),
+        new Color(0.3f, 0.75f, 0.34f, 1f),
+        new Color(0.3f, 0.55f, 0.95f, 1f)
+    };
+
+    private const float OcclusionCheckInterval = 0.1f;
+
+    private StorageContainer storageContainer;
+    private string customLabel = string.Empty;
+
+    private int borderMode;
+    private int backgroundMode;
+    private int textColorMode;
+
+    private float nextOcclusionCheckTime;
+
+    private Transform runtimeLabelRoot;
+    private RectTransform panelRect;
+    private TMP_Text worldLabel;
+    private Image backgroundImage;
+    private Image borderImage;
+    private RectTransform borderRect;
+    private Image borderTop;
+    private Image borderBottom;
+    private Image borderLeft;
+    private Image borderRight;
+    private Outline borderOutline;
+    private Renderer[] labelRenderers = Array.Empty<Renderer>();
+
+    internal int BorderMode => borderMode;
+    internal int BackgroundMode => backgroundMode;
+    internal int TextColorMode => textColorMode;
+    internal Color CurrentTextColor => TextPalette[Mathf.Clamp(textColorMode, 0, TextPalette.Length - 1)];
+    internal Color CurrentBackgroundColor => BackgroundPalette[Mathf.Clamp(backgroundMode, 0, BackgroundPalette.Length - 1)];
+
+    internal void Initialize(StorageContainer container)
+    {
+        if (container == null)
+        {
+            throw new ArgumentNullException(nameof(container));
+        }
+
+        storageContainer = container;
+
+        if (!string.IsNullOrWhiteSpace(storageContainer.storageLabel) && !string.Equals(storageContainer.storageLabel, DefaultStorageLabelKey, StringComparison.Ordinal))
+        {
+            customLabel = storageContainer.storageLabel;
+        }
+
+        EnsureWorldLabel();
+        ApplyWorldTextSizing();
+        ApplyLabel();
+        UpdateLabelVisibility();
+    }
+
+    private void Update()
+    {
+        if (Time.time < nextOcclusionCheckTime)
+        {
+            return;
+        }
+
+        nextOcclusionCheckTime = Time.time + OcclusionCheckInterval;
+        UpdateLabelVisibility();
+    }
+
+    internal string GetDisplayLabel()
+    {
+        return string.IsNullOrWhiteSpace(customLabel) ? string.Empty : customLabel;
+    }
+
+    internal string GetRenameHoverText()
+    {
+        Language language = Language.main;
+        if (language != null)
+        {
+            string lockerEdit = language.Get("SmallLockerEditLabel");
+            if (!string.IsNullOrWhiteSpace(lockerEdit) && !string.Equals(lockerEdit, "SmallLockerEditLabel", StringComparison.Ordinal))
+                return lockerEdit;
+        }
+        return "Edit locker label";
+    }
+
+    internal void CycleBorderMode()
+    {
+        borderMode = (borderMode + 1) % 4;
+        ApplyVisualStyle();
+    }
+
+    internal void CycleBackgroundMode()
+    {
+        backgroundMode = (backgroundMode + 1) % BackgroundPalette.Length;
+        ApplyVisualStyle();
+    }
+
+    internal void CycleTextColorMode()
+    {
+        textColorMode = (textColorMode + 1) % TextPalette.Length;
+        ApplyVisualStyle();
+    }
+
+    private void EnsureWorldLabel()
+    {
+        if (runtimeLabelRoot != null)
+        {
+            return;
+        }
+
+        Transform existing = transform.Find(RuntimeLabelRootName);
+        if (existing != null)
+        {
+            runtimeLabelRoot = existing;
+            panelRect = existing.GetComponentInChildren<RectTransform>(true);
+            worldLabel = existing.GetComponentInChildren<TMP_Text>(true);
+            backgroundImage = existing.Find("Panel/Background")?.GetComponent<Image>();
+            Transform existingBorder = existing.Find("Panel/Border");
+            borderRect = existingBorder as RectTransform;
+            borderImage = existingBorder?.GetComponent<Image>();
+            borderTop = existing.Find("Panel/Border/Top")?.GetComponent<Image>();
+            borderBottom = existing.Find("Panel/Border/Bottom")?.GetComponent<Image>();
+            borderLeft = existing.Find("Panel/Border/Left")?.GetComponent<Image>();
+            borderRight = existing.Find("Panel/Border/Right")?.GetComponent<Image>();
+            borderOutline = borderImage != null ? borderImage.GetComponent<Outline>() : null;
+            CacheRenderers(existing.gameObject);
+            return;
+        }
+
+        GameObject root = new(RuntimeLabelRootName);
+        runtimeLabelRoot = root.transform;
+        runtimeLabelRoot.SetParent(transform, false);
+        runtimeLabelRoot.localPosition = WorldLabelLocalPosition;
+        runtimeLabelRoot.localEulerAngles = WorldLabelLocalEuler;
+        runtimeLabelRoot.localScale = WorldLabelLocalScale;
+
+        Canvas canvas = root.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.WorldSpace;
+        canvas.overrideSorting = true;
+        canvas.sortingOrder = 100;
+
+        root.AddComponent<CanvasScaler>();
+
+        panelRect = root.GetComponent<RectTransform>();
+        panelRect.sizeDelta = new Vector2(220f, 56f);
+
+        GameObject panel = new("Panel", typeof(RectTransform));
+        RectTransform panelRt = (RectTransform)panel.transform;
+        panelRt.SetParent(panelRect, false);
+        panelRt.anchorMin = Vector2.zero;
+        panelRt.anchorMax = Vector2.one;
+        panelRt.offsetMin = Vector2.zero;
+        panelRt.offsetMax = Vector2.zero;
+
+        GameObject bg = new("Background", typeof(RectTransform), typeof(Image));
+        RectTransform bgRt = (RectTransform)bg.transform;
+        bgRt.SetParent(panelRt, false);
+        bgRt.anchorMin = new Vector2(0.5f, 0.5f);
+        bgRt.anchorMax = new Vector2(0.5f, 0.5f);
+        bgRt.pivot = new Vector2(0.5f, 0.5f);
+        bgRt.sizeDelta = new Vector2(180f, 34f);
+        backgroundImage = bg.GetComponent<Image>();
+        backgroundImage.raycastTarget = false;
+
+        GameObject border = new("Border", typeof(RectTransform));
+        borderRect = (RectTransform)border.transform;
+        borderRect.SetParent(panelRt, false);
+        borderRect.anchorMin = new Vector2(0.5f, 0.5f);
+        borderRect.anchorMax = new Vector2(0.5f, 0.5f);
+        borderRect.pivot = new Vector2(0.5f, 0.5f);
+        borderRect.sizeDelta = new Vector2(180f, 34f);
+
+        borderTop = CreateBorderSegment(borderRect, "Top");
+        borderBottom = CreateBorderSegment(borderRect, "Bottom");
+        borderLeft = CreateBorderSegment(borderRect, "Left");
+        borderRight = CreateBorderSegment(borderRect, "Right");
+
+        GameObject textGo = new("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+        RectTransform textRt = (RectTransform)textGo.transform;
+        textRt.SetParent(panelRt, false);
+        textRt.anchorMin = new Vector2(0.5f, 0.5f);
+        textRt.anchorMax = new Vector2(0.5f, 0.5f);
+        textRt.pivot = new Vector2(0.5f, 0.5f);
+        textRt.sizeDelta = new Vector2(172f, 30f);
+
+        TextMeshProUGUI tmp = textGo.GetComponent<TextMeshProUGUI>();
+        tmp.raycastTarget = false;
+        tmp.alignment = TextAlignmentOptions.Center;
+        tmp.enableWordWrapping = false;
+        tmp.overflowMode = TextOverflowModes.Ellipsis;
+        tmp.fontSize = 14f;
+        tmp.text = string.Empty;
+
+        CopyVanillaFontStyle(tmp);
+
+        worldLabel = tmp;
+        CacheRenderers(root);
+        ApplyVisualStyle();
+    }
+
+    private static Image CreateBorderSegment(RectTransform parent, string name)
+    {
+        GameObject segment = new(name, typeof(RectTransform), typeof(Image));
+        RectTransform rt = (RectTransform)segment.transform;
+        rt.SetParent(parent, false);
+
+        Image image = segment.GetComponent<Image>();
+        image.raycastTarget = false;
+        image.color = Color.white;
+        return image;
+    }
+
+    private void CopyVanillaFontStyle(TextMeshProUGUI target)
+    {
+        if (target == null)
+        {
+            return;
+        }
+
+        SmallStorage wallLocker = FindObjectOfType<SmallStorage>();
+        if (wallLocker == null)
+        {
+            return;
+        }
+
+        TextMeshProUGUI source = wallLocker.GetComponentInChildren<TextMeshProUGUI>(true);
+        if (source == null)
+        {
+            return;
+        }
+
+        target.font = source.font;
+        target.fontSharedMaterial = source.fontSharedMaterial;
+        target.fontStyle = source.fontStyle;
+        target.characterSpacing = source.characterSpacing;
+        target.wordSpacing = source.wordSpacing;
+        target.lineSpacing = source.lineSpacing;
+        target.enableAutoSizing = false;
+        target.fontSizeMin = source.fontSizeMin * LabelSizeScale;
+        target.fontSizeMax = source.fontSizeMax * LabelSizeScale;
+        target.fontSize = source.fontSize * LabelSizeScale;
+    }
+
+    private void ApplyWorldTextSizing()
+    {
+        if (worldLabel == null)
+        {
+            return;
+        }
+
+        worldLabel.enableAutoSizing = false;
+        worldLabel.fontSize = Mathf.Min(worldLabel.fontSize, 5.2f);
+    }
+
+    private void CacheRenderers(GameObject root)
+    {
+        labelRenderers = root != null ? root.GetComponentsInChildren<Renderer>(true) : Array.Empty<Renderer>();
+    }
+
+    private void UpdatePanelSizeFromText()
+    {
+        if (worldLabel == null || backgroundImage == null || borderRect == null)
+        {
+            return;
+        }
+
+        Vector2 preferred = worldLabel.GetPreferredValues(worldLabel.text ?? string.Empty);
+        float width = Mathf.Clamp(preferred.x + 4f, 8f, 180f);
+        float height = Mathf.Clamp(preferred.y + 1f, 8f, 24f);
+
+        backgroundImage.rectTransform.sizeDelta = new Vector2(width, height);
+        borderRect.sizeDelta = new Vector2(width, height);
+    }
+
+    private void SetWorldLabelText(string text)
+    {
+        if (worldLabel != null)
+        {
+            worldLabel.text = text;
+        }
+
+        ApplyWorldTextSizing();
+        UpdatePanelSizeFromText();
+    }
+
+    private void ApplyVisualStyle()
+    {
+        if (worldLabel == null)
+        {
+            return;
+        }
+
+        Color textColor = CurrentTextColor;
+        worldLabel.color = textColor;
+
+        UpdatePanelSizeFromText();
+
+        if (backgroundImage != null)
+        {
+            backgroundImage.color = CurrentBackgroundColor;
+            backgroundImage.enabled = backgroundMode > 0;
+        }
+
+        float thickness = borderMode switch
+        {
+            1 => 0.6f,
+            2 => 0.9f,
+            3 => 1.2f,
+            _ => 0f
+        };
+
+        bool showBorder = thickness > 0f;
+        if (borderRect != null)
+        {
+            if (borderTop != null)
+            {
+                borderTop.enabled = showBorder;
+                borderTop.color = textColor;
+                borderTop.rectTransform.anchorMin = new Vector2(0f, 1f);
+                borderTop.rectTransform.anchorMax = new Vector2(1f, 1f);
+                borderTop.rectTransform.pivot = new Vector2(0.5f, 1f);
+                borderTop.rectTransform.anchoredPosition = Vector2.zero;
+                borderTop.rectTransform.sizeDelta = new Vector2(0f, thickness);
+            }
+
+            if (borderBottom != null)
+            {
+                borderBottom.enabled = showBorder;
+                borderBottom.color = textColor;
+                borderBottom.rectTransform.anchorMin = new Vector2(0f, 0f);
+                borderBottom.rectTransform.anchorMax = new Vector2(1f, 0f);
+                borderBottom.rectTransform.pivot = new Vector2(0.5f, 0f);
+                borderBottom.rectTransform.anchoredPosition = Vector2.zero;
+                borderBottom.rectTransform.sizeDelta = new Vector2(0f, thickness);
+            }
+
+            if (borderLeft != null)
+            {
+                borderLeft.enabled = showBorder;
+                borderLeft.color = textColor;
+                borderLeft.rectTransform.anchorMin = new Vector2(0f, 0f);
+                borderLeft.rectTransform.anchorMax = new Vector2(0f, 1f);
+                borderLeft.rectTransform.pivot = new Vector2(0f, 0.5f);
+                borderLeft.rectTransform.anchoredPosition = Vector2.zero;
+                borderLeft.rectTransform.sizeDelta = new Vector2(thickness, 0f);
+            }
+
+            if (borderRight != null)
+            {
+                borderRight.enabled = showBorder;
+                borderRight.color = textColor;
+                borderRight.rectTransform.anchorMin = new Vector2(1f, 0f);
+                borderRight.rectTransform.anchorMax = new Vector2(1f, 1f);
+                borderRight.rectTransform.pivot = new Vector2(1f, 0.5f);
+                borderRight.rectTransform.anchoredPosition = Vector2.zero;
+                borderRight.rectTransform.sizeDelta = new Vector2(thickness, 0f);
+            }
+        }
+
+        if (borderImage != null)
+        {
+            borderImage.enabled = false;
+        }
+
+        if (borderOutline != null)
+        {
+            borderOutline.enabled = false;
+        }
+    }
+
+    private void UpdateLabelVisibility()
+    {
+        if (runtimeLabelRoot == null)
+        {
+            return;
+        }
+
+        bool hasCustomLabel = !string.IsNullOrWhiteSpace(customLabel);
+        bool isVisible = hasCustomLabel && !IsOccludedByPhysics();
+
+        runtimeLabelRoot.gameObject.SetActive(isVisible);
+
+        if (backgroundImage != null)
+        {
+            backgroundImage.enabled = isVisible && backgroundMode > 0;
+        }
+
+        bool showBorder = isVisible && borderMode > 0;
+        if (borderTop != null)
+        {
+            borderTop.enabled = showBorder;
+        }
+
+        if (borderBottom != null)
+        {
+            borderBottom.enabled = showBorder;
+        }
+
+        if (borderLeft != null)
+        {
+            borderLeft.enabled = showBorder;
+        }
+
+        if (borderRight != null)
+        {
+            borderRight.enabled = showBorder;
+        }
+
+        if (borderImage != null)
+        {
+            borderImage.enabled = false;
+        }
+    }
+
+    private bool IsOccludedByPhysics()
+    {
+        Camera camera = MainCamera.camera;
+        if (camera == null)
+        {
+            return false;
+        }
+
+        Vector3 origin = camera.transform.position;
+        Vector3 target = runtimeLabelRoot.position;
+        Vector3 delta = target - origin;
+        float distance = delta.magnitude;
+
+        if (distance <= 0.01f)
+        {
+            return false;
+        }
+
+        Vector3 direction = delta / distance;
+        RaycastHit[] hits = Physics.RaycastAll(origin, direction, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        if (hits == null || hits.Length == 0)
+        {
+            return false;
+        }
+
+        Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+
+        Transform playerTransform = Player.main != null ? Player.main.transform : null;
+
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider collider = hits[i].collider;
+            if (collider == null)
+            {
+                continue;
+            }
+
+            Transform hitTransform = collider.transform;
+            if (runtimeLabelRoot != null && hitTransform.IsChildOf(runtimeLabelRoot))
+            {
+                continue;
+            }
+
+            if (playerTransform != null && hitTransform.IsChildOf(playerTransform))
+            {
+                continue;
+            }
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private void ApplyLabel()
+    {
+        if (storageContainer == null || storageContainer.container == null || ItemsContainerLabelField == null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(customLabel))
+        {
+            storageContainer.storageLabel = DefaultStorageLabelKey;
+            ItemsContainerLabelField.SetValue(storageContainer.container, DefaultStorageLabelKey);
+            SetWorldLabelText(string.Empty);
+            UpdateLabelVisibility();
+            return;
+        }
+
+        storageContainer.storageLabel = customLabel;
+        ItemsContainerLabelField.SetValue(storageContainer.container, customLabel);
+        SetWorldLabelText(customLabel);
+        ApplyVisualStyle();
+        UpdateLabelVisibility();
+    }
+}
+
+internal static class LockerLabelInput
+{
+    internal static bool IsRenameModifierPressed()
+    {
+        return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+    }
+}
