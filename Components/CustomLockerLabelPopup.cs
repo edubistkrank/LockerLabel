@@ -39,20 +39,7 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
     private const float StyleButtonSize = 52f;
     private const float StyleColorPreviewSize = 32f;
 
-    // --- Secondary swatch picker ---
-    private const float SwatchOverlayAlpha = 0.45f;
-    private const int SwatchColumns = 8;
-    private const int SwatchRows = 10;
-    private const float SwatchPanelPadding = 12f;
-    private const float SwatchPanelBottomGap = 8f;
-    private const float SwatchGridCellSize = 26f;
-    private const float SwatchGridSpacing = 4f;
-    private const float SwatchPanelWidth = (SwatchGridCellSize * SwatchColumns) + (SwatchGridSpacing * (SwatchColumns - 1)) + (SwatchPanelPadding * 2f);
-    private const float SwatchPanelHeight = (SwatchPanelPadding * 2f) + SwatchGridHeight + SwatchPanelBottomGap + SwatchOkButtonHeight;
-    private const float SwatchGridWidth = (SwatchGridCellSize * SwatchColumns) + (SwatchGridSpacing * (SwatchColumns - 1));
-    private const float SwatchGridHeight = (SwatchGridCellSize * SwatchRows) + (SwatchGridSpacing * (SwatchRows - 1));
-    private const float SwatchOkButtonWidth = 90f;
-    private const float SwatchOkButtonHeight = 30f;
+    private const int SwatchPickerColumns = 8;
 
     private static CustomLockerLabelPopup instance;
 
@@ -67,9 +54,14 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
     private Image backgroundColorPreview;
     private Image textColorPreview;
 
-    private GameObject swatchOverlay;
-    private RectTransform swatchGridRoot;
-    private int pendingSwatchSelection = -1;
+    private enum PickerTarget
+    {
+        Text,
+        Background
+    }
+
+    private SwatchColorPicker swatchColorPicker;
+    private PickerTarget activePickerTarget;
     private int openingSwatchSelection = -1;
 
     // --- Runtime input / cancel handling ---
@@ -82,15 +74,13 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
             return;
         }
 
+        if (swatchColorPicker != null)
+        {
+            return;
+        }
+
         if (GameInput.GetButtonDown(GameInput.Button.UIMenu) || GameInput.GetButtonDown(GameInput.Button.UICancel))
         {
-            if (swatchOverlay != null)
-            {
-                GameInput.ClearInput();
-                CloseSwatchPicker();
-                return;
-            }
-
             closing = true;
             GameInput.ClearInput();
             Close(false);
@@ -613,8 +603,7 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
             return;
         }
 
-        activeController.CycleBackgroundMode();
-        RefreshStyleButtons();
+        OpenBackgroundSwatchPicker();
     }
 
     private void OnTextColorModeClicked()
@@ -652,200 +641,135 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
     private void OpenTextColorSwatchPicker()
     {
-        if (!isOpen || activeController == null || swatchOverlay != null)
-        {
-            return;
-        }
-
-        swatchOverlay = new GameObject("TextColorSwatchOverlay", typeof(RectTransform), typeof(Image));
-        RectTransform overlayRt = (RectTransform)swatchOverlay.transform;
-        overlayRt.SetParent(transform, false);
-        overlayRt.anchorMin = Vector2.zero;
-        overlayRt.anchorMax = Vector2.one;
-        overlayRt.offsetMin = Vector2.zero;
-        overlayRt.offsetMax = Vector2.zero;
-
-        Image overlayImage = swatchOverlay.GetComponent<Image>();
-        overlayImage.color = new Color(0f, 0f, 0f, SwatchOverlayAlpha);
-        overlayImage.raycastTarget = true;
-
-        GameObject panel = new GameObject("SwatchPanel", typeof(RectTransform), typeof(Image));
-        RectTransform panelRt = (RectTransform)panel.transform;
-        panelRt.SetParent(overlayRt, false);
-        panelRt.anchorMin = new Vector2(0.5f, 0.5f);
-        panelRt.anchorMax = new Vector2(0.5f, 0.5f);
-        panelRt.pivot = new Vector2(0.5f, 0.5f);
-        panelRt.sizeDelta = new Vector2(SwatchPanelWidth, SwatchPanelHeight);
-        panelRt.anchoredPosition = Vector2.zero;
-
-        GameObject outsideClose = new GameObject("OutsideClose", typeof(RectTransform), typeof(Image), typeof(Button));
-        RectTransform outsideRt = (RectTransform)outsideClose.transform;
-        outsideRt.SetParent(overlayRt, false);
-        outsideRt.anchorMin = Vector2.zero;
-        outsideRt.anchorMax = Vector2.one;
-        outsideRt.offsetMin = Vector2.zero;
-        outsideRt.offsetMax = Vector2.zero;
-        outsideRt.SetAsFirstSibling();
-
-        Image outsideImage = outsideClose.GetComponent<Image>();
-        outsideImage.color = new Color(0f, 0f, 0f, 0f);
-        outsideImage.raycastTarget = true;
-
-        Image panelImage = panel.GetComponent<Image>();
-        panelImage.type = Image.Type.Sliced;
-        panelImage.color = new Color(0.12f, 0.12f, 0.12f, 0.96f);
-        panelImage.raycastTarget = true;
-        panel.transform.SetAsLastSibling();
-
-        Button outsideButton = outsideClose.GetComponent<Button>();
-        outsideButton.onClick.RemoveAllListeners();
-        outsideButton.onClick.AddListener(CloseSwatchPicker);
-
-        GameObject gridGO = new GameObject("SwatchGrid", typeof(RectTransform), typeof(GridLayoutGroup));
-        RectTransform gridRt = (RectTransform)gridGO.transform;
-        gridRt.SetParent(panelRt, false);
-        gridRt.anchorMin = new Vector2(0.5f, 1f);
-        gridRt.anchorMax = new Vector2(0.5f, 1f);
-        gridRt.pivot = new Vector2(0.5f, 1f);
-        gridRt.sizeDelta = new Vector2(SwatchGridWidth, SwatchGridHeight);
-        gridRt.anchoredPosition = new Vector2(0f, -SwatchPanelPadding);
-
-        GridLayoutGroup grid = gridGO.GetComponent<GridLayoutGroup>();
-        grid.cellSize = new Vector2(SwatchGridCellSize, SwatchGridCellSize);
-        grid.spacing = new Vector2(SwatchGridSpacing, SwatchGridSpacing);
-        grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-        grid.constraintCount = SwatchColumns;
-        grid.startCorner = GridLayoutGroup.Corner.UpperLeft;
-        grid.startAxis = GridLayoutGroup.Axis.Horizontal;
-        grid.childAlignment = TextAnchor.UpperLeft;
-
-        swatchGridRoot = gridRt;
-        pendingSwatchSelection = activeController.TextColorMode;
-        openingSwatchSelection = pendingSwatchSelection;
-        BuildTextColorSwatches();
-
-        GameObject okButton = CreateMenuButton(IngameMenu.main.GetComponentInChildren<IngameMenuTopLevel>(true), panelRt, "SwatchOk", "OK");
-        SetButtonSize(okButton, SwatchOkButtonWidth, SwatchOkButtonHeight);
-        TextMeshProUGUI okLabel = okButton.GetComponentInChildren<TextMeshProUGUI>(true);
-        if (okLabel != null)
-        {
-            okLabel.fontSize = 14f;
-        }
-        RectTransform okRt = okButton.transform as RectTransform;
-        if (okRt != null)
-        {
-            okRt.anchorMin = new Vector2(0.5f, 0f);
-            okRt.anchorMax = new Vector2(0.5f, 0f);
-            okRt.pivot = new Vector2(0.5f, 0f);
-            okRt.anchoredPosition = new Vector2(0f, SwatchPanelPadding);
-            okRt.localScale = Vector3.one;
-        }
-        HookButton(okButton, AcceptSwatchSelection);
+        OpenSwatchPicker(
+            PickerTarget.Text,
+            activeController.TextColorMode,
+            activeController.TextColorCount,
+            activeController.GetTextColorAt);
     }
 
-    private void BuildTextColorSwatches()
+    private void OpenBackgroundSwatchPicker()
     {
-        if (swatchGridRoot == null || activeController == null)
+        OpenSwatchPicker(
+            PickerTarget.Background,
+            activeController.BackgroundMode,
+            activeController.BackgroundColorCount,
+            activeController.GetBackgroundColorAt);
+    }
+
+    private void OpenSwatchPicker(PickerTarget target, int initialIndex, int colorCount, Func<int, Color> provider)
+    {
+        if (swatchColorPicker != null || activeController == null)
         {
             return;
         }
 
-        for (int i = swatchGridRoot.childCount - 1; i >= 0; i--)
+        if (inputField != null)
         {
-            Destroy(swatchGridRoot.GetChild(i).gameObject);
+            inputField.DeactivateInputField();
         }
 
-        int count = activeController.TextColorCount;
-        for (int i = 0; i < count; i++)
+        GameInput.ClearInput();
+
+        activePickerTarget = target;
+        openingSwatchSelection = initialIndex;
+
+        swatchColorPicker = SwatchColorPicker.Show(
+            transform,
+            initialIndex,
+            colorCount,
+            SwatchPickerColumns,
+            provider,
+            HandleSwatchPreview,
+            AcceptSwatchSelection,
+            CancelSwatchSelection);
+    }
+
+    private void HandleSwatchPreview(int index)
+    {
+        if (activeController == null)
         {
-            int index = i;
-            GameObject swatch = new GameObject("Swatch_" + index, typeof(RectTransform), typeof(Image), typeof(Button));
-            RectTransform swatchRt = (RectTransform)swatch.transform;
-            swatchRt.SetParent(swatchGridRoot, false);
+            return;
+        }
 
-            Image swatchImage = swatch.GetComponent<Image>();
-            swatchImage.color = activeController.GetTextColorAt(index);
-            swatchImage.raycastTarget = true;
-            swatchImage.sprite = null;
-            swatchImage.type = Image.Type.Simple;
+        if (activePickerTarget == PickerTarget.Text)
+        {
+            activeController.SetTextColorMode(index);
+        }
+        else
+        {
+            activeController.SetBackgroundMode(index);
+        }
 
-            Button swatchButton = swatch.GetComponent<Button>();
-            swatchButton.onClick.RemoveAllListeners();
-            swatchButton.onClick.AddListener(() =>
+        RefreshStyleButtons();
+    }
+
+    private void AcceptSwatchSelection(int index)
+    {
+        if (activeController != null)
+        {
+            if (activePickerTarget == PickerTarget.Text)
             {
-                pendingSwatchSelection = index;
                 activeController.SetTextColorMode(index);
-                RefreshStyleButtons();
-                RefreshSwatchSelectionVisuals();
-            });
+            }
+            else
+            {
+                activeController.SetBackgroundMode(index);
+            }
 
-            GameObject ring = new GameObject("SelectedRing", typeof(RectTransform), typeof(Image));
-            RectTransform ringRt = (RectTransform)ring.transform;
-            ringRt.SetParent(swatchRt, false);
-            ringRt.anchorMin = Vector2.zero;
-            ringRt.anchorMax = Vector2.one;
-            ringRt.offsetMin = new Vector2(-2f, -2f);
-            ringRt.offsetMax = new Vector2(2f, 2f);
-            Image ringImage = ring.GetComponent<Image>();
-            ringImage.sprite = null;
-            ringImage.type = Image.Type.Simple;
-            ringImage.color = Color.white;
-            ringImage.raycastTarget = false;
+            openingSwatchSelection = index;
+            RefreshStyleButtons();
+        }
 
-            ring.SetActive(index == pendingSwatchSelection);
+        swatchColorPicker = null;
+        if (inputField != null)
+        {
+            inputField.Select();
+            inputField.ActivateInputField();
         }
     }
 
-    private void RefreshSwatchSelectionVisuals()
+    private void CancelSwatchSelection()
     {
-        if (swatchGridRoot == null)
+        if (activeController != null && openingSwatchSelection >= 0)
         {
-            return;
+            if (activePickerTarget == PickerTarget.Text)
+            {
+                activeController.SetTextColorMode(openingSwatchSelection);
+            }
+            else
+            {
+                activeController.SetBackgroundMode(openingSwatchSelection);
+            }
+
+            RefreshStyleButtons();
         }
 
-        for (int i = 0; i < swatchGridRoot.childCount; i++)
+        swatchColorPicker = null;
+        if (inputField != null)
         {
-            Transform swatch = swatchGridRoot.GetChild(i);
-            Transform ring = swatch.Find("SelectedRing");
-            if (ring != null)
-            {
-                ring.gameObject.SetActive(i == pendingSwatchSelection);
-            }
+            inputField.Select();
+            inputField.ActivateInputField();
         }
     }
 
     private void CloseSwatchPicker()
     {
-        if (swatchOverlay == null)
+        if (swatchColorPicker == null)
         {
             return;
         }
 
-        if (activeController != null && openingSwatchSelection >= 0)
+        swatchColorPicker.CancelAndClose();
+        swatchColorPicker = null;
+
+        if (FPSInputModule.current != null)
         {
-            activeController.SetTextColorMode(openingSwatchSelection);
-            RefreshStyleButtons();
+            FPSInputModule.current.lockPauseMenu = true;
         }
 
-        pendingSwatchSelection = openingSwatchSelection;
-
-        Destroy(swatchOverlay);
-        swatchOverlay = null;
-        swatchGridRoot = null;
-    }
-
-    private void AcceptSwatchSelection()
-    {
-        if (activeController != null && pendingSwatchSelection >= 0)
-        {
-            activeController.SetTextColorMode(pendingSwatchSelection);
-            RefreshStyleButtons();
-            openingSwatchSelection = pendingSwatchSelection;
-        }
-
-        Destroy(swatchOverlay);
-        swatchOverlay = null;
-        swatchGridRoot = null;
+        FreezeTime.Begin(FreezeTime.Id.IngameMenu);
+        UWE.Utils.lockCursor = false;
     }
 
     // --- Input and action handlers ---
@@ -889,15 +813,14 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
             return false;
         }
 
+        if (swatchColorPicker != null)
+        {
+            return false;
+        }
+
         if (button == GameInput.Button.UIMenu || button == GameInput.Button.UICancel)
         {
             GameInput.ClearInput();
-
-            if (swatchOverlay != null)
-            {
-                CloseSwatchPicker();
-                return true;
-            }
 
             closing = true;
             Close(false);
@@ -958,17 +881,24 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
     public override void OnDeselect()
     {
+        if (swatchColorPicker != null)
+        {
+            if (FPSInputModule.current != null)
+            {
+                FPSInputModule.current.lockPauseMenu = true;
+            }
+
+            FreezeTime.Begin(FreezeTime.Id.IngameMenu);
+            UWE.Utils.lockCursor = false;
+            return;
+        }
+
         base.OnDeselect();
         FreezeTime.End(FreezeTime.Id.IngameMenu);
 
         if (FPSInputModule.current != null)
         {
             FPSInputModule.current.lockPauseMenu = false;
-        }
-
-        if (swatchOverlay != null)
-        {
-            return;
         }
 
         if (isOpen)

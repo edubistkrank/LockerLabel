@@ -63,27 +63,6 @@ internal sealed class LockerLabelController : MonoBehaviour
 
     private static readonly FieldInfo ItemsContainerLabelField = typeof(ItemsContainer).GetField("_label", BindingFlags.Instance | BindingFlags.NonPublic);
 
-    private static readonly Color[] BackgroundPalette =
-    {
-        new Color(1f, 1f, 1f, 0.65f),
-        new Color(0.5f, 0.5f, 0.5f, 0.65f),
-        new Color(0f, 0f, 0f, 0.65f),
-
-        new Color(1f, 1f, 1f, 1f),
-        new Color(0.5f, 0.5f, 0.5f, 1f),
-        new Color(0f, 0f, 0f, 1f),
-
-        new Color(0.9f, 0.22f, 0.22f, 0.65f),
-        new Color(0.95f, 0.55f, 0.2f, 0.65f),
-        new Color(0.3f, 0.75f, 0.34f, 0.65f),
-        new Color(0.3f, 0.55f, 0.95f, 0.65f),
-
-        new Color(0.9f, 0.22f, 0.22f, 1f),
-        new Color(0.95f, 0.55f, 0.2f, 1f),
-        new Color(0.3f, 0.75f, 0.34f, 1f),
-        new Color(0.3f, 0.55f, 0.95f, 1f)
-    };
-
     private const float OcclusionCheckInterval = 0.1f;
 
     private StorageContainer storageContainer;
@@ -112,7 +91,7 @@ internal sealed class LockerLabelController : MonoBehaviour
     internal int BackgroundMode => backgroundMode;
     internal int TextColorMode => textColorMode;
     internal Color CurrentTextColor => TextPalette[Mathf.Clamp(textColorMode, 0, TextPalette.Length - 1)];
-    internal Color CurrentBackgroundColor => BackgroundPalette[Mathf.Clamp(backgroundMode, 0, BackgroundPalette.Length - 1)];
+    internal Color CurrentBackgroundColor => TextPalette[Mathf.Clamp(backgroundMode, 0, TextPalette.Length - 1)];
 
     internal void Initialize(StorageContainer container)
     {
@@ -168,15 +147,32 @@ internal sealed class LockerLabelController : MonoBehaviour
         ApplyVisualStyle();
     }
 
-    internal void CycleBackgroundMode()
+    internal int BackgroundColorCount => TextPalette.Length;
+
+    internal Color GetBackgroundColorAt(int index)
     {
-        backgroundMode = (backgroundMode + 1) % BackgroundPalette.Length;
-        ApplyVisualStyle();
+        if (index < 0 || index >= TextPalette.Length)
+        {
+            return TextPalette[0];
+        }
+
+        return TextPalette[index];
     }
 
-    internal void CycleTextColorMode()
+    internal void SetBackgroundMode(int index)
     {
-        textColorMode = (textColorMode + 1) % TextPalette.Length;
+        if (TextPalette.Length == 0)
+        {
+            return;
+        }
+
+        int normalized = index % TextPalette.Length;
+        if (normalized < 0)
+        {
+            normalized += TextPalette.Length;
+        }
+
+        backgroundMode = normalized;
         ApplyVisualStyle();
     }
 
@@ -406,7 +402,7 @@ internal sealed class LockerLabelController : MonoBehaviour
         if (backgroundImage != null)
         {
             backgroundImage.color = CurrentBackgroundColor;
-            backgroundImage.enabled = backgroundMode > 0;
+            backgroundImage.enabled = true;
         }
 
         float thickness = borderMode switch
@@ -490,7 +486,7 @@ internal sealed class LockerLabelController : MonoBehaviour
 
         if (backgroundImage != null)
         {
-            backgroundImage.enabled = isVisible && backgroundMode > 0;
+            backgroundImage.enabled = isVisible;
         }
 
         bool showBorder = isVisible && borderMode > 0;
