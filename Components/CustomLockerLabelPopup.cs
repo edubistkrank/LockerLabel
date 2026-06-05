@@ -31,7 +31,7 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
     // --- Bottom area layout ---
     private const float BottomRowHeight = 180f;
     private const float BottomLayoutGap = 22f;
-    private const int BottomLayoutPaddingHorizontal = 6;
+    private const int BottomLayoutPaddingHorizontal = 0;
 
     // --- Cancel / OK row ---
     private const float ActionRowHeight = 60f;
@@ -118,7 +118,10 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
             closing = true;
             GameInput.ClearInput();
             Close(false);
+            return;
         }
+
+        SuppressGameplayInputWhileTyping();
     }
 
     // --- Popup creation entry point ---
@@ -285,11 +288,6 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
         AddInputClearButton(fieldGO.transform as RectTransform);
 
-        if (inputField.textViewport != null)
-        {
-            Vector2 offsetMax = inputField.textViewport.offsetMax;
-            inputField.textViewport.offsetMax = new Vector2(-InputTextRightPaddingForClear, offsetMax.y);
-        }
     }
 
     // --- Bottom rows: actions + style controls ---
@@ -1258,6 +1256,96 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         inputField.selectionFocusPosition = 0;
         inputField.Select();
         inputField.ActivateInputField();
+    }
+
+    private void SuppressGameplayInputWhileTyping()
+    {
+        if (inputField == null)
+        {
+            return;
+        }
+
+        if (!inputField.isFocused)
+        {
+            return;
+        }
+
+        if (!Input.anyKeyDown)
+        {
+            return;
+        }
+
+        if (Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1) || Input.GetMouseButtonDown(2))
+        {
+            return;
+        }
+
+        if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter))
+        {
+            return;
+        }
+
+        if (IsTypingLikeKeyPressed())
+        {
+            GameInput.ClearInput();
+        }
+    }
+
+    private static bool IsTypingLikeKeyPressed()
+    {
+        if (!string.IsNullOrEmpty(Input.inputString))
+        {
+            return true;
+        }
+
+        if (Input.GetKeyDown(KeyCode.Backspace)
+            || Input.GetKeyDown(KeyCode.Delete)
+            || Input.GetKeyDown(KeyCode.Space)
+            || Input.GetKeyDown(KeyCode.Tab))
+        {
+            return true;
+        }
+
+        for (KeyCode key = KeyCode.A; key <= KeyCode.Z; key++)
+        {
+            if (Input.GetKeyDown(key))
+            {
+                return true;
+            }
+        }
+
+        for (KeyCode key = KeyCode.Alpha0; key <= KeyCode.Alpha9; key++)
+        {
+            if (Input.GetKeyDown(key))
+            {
+                return true;
+            }
+        }
+
+        for (KeyCode key = KeyCode.Keypad0; key <= KeyCode.Keypad9; key++)
+        {
+            if (Input.GetKeyDown(key))
+            {
+                return true;
+            }
+        }
+
+        return Input.GetKeyDown(KeyCode.Minus)
+            || Input.GetKeyDown(KeyCode.Equals)
+            || Input.GetKeyDown(KeyCode.LeftBracket)
+            || Input.GetKeyDown(KeyCode.RightBracket)
+            || Input.GetKeyDown(KeyCode.Backslash)
+            || Input.GetKeyDown(KeyCode.Semicolon)
+            || Input.GetKeyDown(KeyCode.Quote)
+            || Input.GetKeyDown(KeyCode.Comma)
+            || Input.GetKeyDown(KeyCode.Period)
+            || Input.GetKeyDown(KeyCode.Slash)
+            || Input.GetKeyDown(KeyCode.BackQuote)
+            || Input.GetKeyDown(KeyCode.KeypadPeriod)
+            || Input.GetKeyDown(KeyCode.KeypadDivide)
+            || Input.GetKeyDown(KeyCode.KeypadMultiply)
+            || Input.GetKeyDown(KeyCode.KeypadMinus)
+            || Input.GetKeyDown(KeyCode.KeypadPlus);
     }
 
     // --- Style button handlers ---
