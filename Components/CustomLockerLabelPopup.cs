@@ -12,7 +12,7 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 {
     // --- Popup sizing ---
     private const float PopupWidth = 545f;
-    private const float PopupHeight = 290f;
+    private const float PopupHeight = 238f;
 
     // --- Main content layout ---
     private const float ContentInset = 12f;
@@ -36,11 +36,9 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
     // --- Style buttons (left column) ---
     private const float StyleRowHeight = 110f;
-    private const float StyleColumnWidth = 56f;
     private const float StyleButtonsGap = 6f;
     private const float StyleButtonSize = 52f;
     private const float StyleColorPreviewSize = 32f;
-    private const float BorderPreviewLineLength = 26f;
     private const float CopyPasteIconSize = 26f;
     private const string ExternalCopyPngPath = @"D:\Z_REPO\SubCraftica\SubCraftica\Assets\copy.png";
     private const string ExternalPastePngPath = @"D:\Z_REPO\SubCraftica\SubCraftica\Assets\paste.png";
@@ -56,7 +54,6 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
     private bool isOpen;
     private bool closing;
 
-    private TextMeshProUGUI borderModeText;
     private TextMeshProUGUI textStyleModeText;
     private Image borderModeIcon;
     private Image borderPatternIcon;
@@ -392,8 +389,7 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
         GameObject borderButton = CreateSquareStyleButton(template, styleRowButtonsRt, "BorderModeButton");
         HookButton(borderButton, OnBorderModeClicked);
-        borderModeText = GetOrCreateButtonText(borderButton, string.Empty);
-        borderModeText.text = string.Empty;
+        GetOrCreateButtonText(borderButton, string.Empty).text = string.Empty;
         borderModeIcon = GetOrCreateLineIcon(borderButton, "BorderModeIcon");
 
         GameObject borderPatternButton = CreateSquareStyleButton(template, styleRowButtonsRt, "BorderPatternButton");
@@ -507,29 +503,6 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         label.alignment = TextAlignmentOptions.Center;
         label.fontSize = Mathf.Max(label.fontSize, 18f);
         return label;
-    }
-
-    private static void SetButtonIcon(GameObject buttonGO, string icon)
-    {
-        if (buttonGO == null)
-        {
-            return;
-        }
-
-        TextMeshProUGUI label = GetOrCreateButtonText(buttonGO, icon);
-        label.text = icon;
-        label.fontSize = Mathf.Max(label.fontSize, 20f);
-        label.alignment = TextAlignmentOptions.Center;
-        label.richText = false;
-
-        for (int i = 0; i < buttonGO.transform.childCount; i++)
-        {
-            Transform child = buttonGO.transform.GetChild(i);
-            if (child.name.EndsWith("ColorPreview", StringComparison.Ordinal))
-            {
-                child.gameObject.SetActive(false);
-            }
-        }
     }
 
     private static Image SetPngCopyPasteIcon(GameObject buttonGO, bool isCopy)
@@ -1256,11 +1229,6 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         if (activeController == null)
         {
             return;
-        }
-
-        if (borderModeText != null)
-        {
-            borderModeText.text = string.Empty;
         }
 
         if (borderModeIcon != null)
