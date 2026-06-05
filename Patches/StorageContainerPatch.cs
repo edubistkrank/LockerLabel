@@ -25,6 +25,26 @@ internal static class StorageContainerPatch
         controller.Initialize(__instance);
     }
 
+    [HarmonyPatch(nameof(StorageContainer.OnProtoDeserializeObjectTree))]
+    [HarmonyPostfix]
+    private static void OnProtoDeserializeObjectTreePostfix(StorageContainer __instance)
+    {
+        if (!ShouldHandle(__instance))
+        {
+            return;
+        }
+
+        LockerLabelController controller = __instance.GetComponent<LockerLabelController>();
+        if (controller == null)
+        {
+            controller = __instance.gameObject.AddComponent<LockerLabelController>();
+            controller.Initialize(__instance);
+            return;
+        }
+
+        controller.HandleContainerDeserialized();
+    }
+
     [HarmonyPatch(nameof(StorageContainer.OnHandHover))]
     [HarmonyPostfix]
     private static void OnHandHoverPostfix(StorageContainer __instance)
@@ -69,7 +89,7 @@ internal static class StorageContainerPatch
         LockerLabelController controller = __instance.GetComponent<LockerLabelController>();
         if (controller != null)
         {
-            CustomLockerLabelPopup.Show(controller, controller.GetDisplayLabel(), 32, controller.SetCustomLabel);
+            CustomLockerLabelPopup.Show(controller, controller.GetDisplayLabel(), 20, controller.SetCustomLabel);
         }
 
         return false;

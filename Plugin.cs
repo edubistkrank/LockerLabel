@@ -1,6 +1,8 @@
 using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
+using LockerLabel.Patches;
+using System;
 
 namespace LockerLabel;
 
@@ -16,9 +18,21 @@ public sealed class Plugin : BaseUnityPlugin
     {
         Log = Logger;
         harmony = new Harmony(PluginInfo.Guid);
-        harmony.PatchAll();
+        PatchClass(typeof(StorageContainerPatch));
 
         Log.LogInfo($"{PluginInfo.Name} {PluginInfo.Version} loaded.");
+    }
+
+    private void PatchClass(Type patchType)
+    {
+        try
+        {
+            harmony.CreateClassProcessor(patchType).Patch();
+        }
+        catch (Exception ex)
+        {
+            Log?.LogWarning($"Failed to patch {patchType.Name}: {ex.Message}");
+        }
     }
 
     private void OnDestroy()

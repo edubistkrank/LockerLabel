@@ -109,15 +109,35 @@ internal sealed class LockerLabelController : MonoBehaviour
 
         storageContainer = container;
 
-        if (!string.IsNullOrWhiteSpace(storageContainer.storageLabel) && !string.Equals(storageContainer.storageLabel, DefaultStorageLabelKey, StringComparison.Ordinal))
-        {
-            customLabel = storageContainer.storageLabel;
-        }
+        SyncLabelFromContainer();
 
         EnsureWorldLabel();
         ApplyWorldTextSizing();
-        ApplyLabel();
+        ApplyLabel(false);
         UpdateLabelVisibility();
+    }
+
+    internal void HandleContainerDeserialized()
+    {
+        SyncLabelFromContainer();
+        ApplyLabel(false);
+    }
+
+    private void SyncLabelFromContainer()
+    {
+        if (storageContainer == null)
+        {
+            return;
+        }
+
+        string raw = storageContainer.storageLabel;
+        if (string.IsNullOrWhiteSpace(raw) || string.Equals(raw, DefaultStorageLabelKey, StringComparison.Ordinal))
+        {
+            customLabel = string.Empty;
+            return;
+        }
+
+        customLabel = raw;
     }
 
     private void Update()
@@ -152,6 +172,7 @@ internal sealed class LockerLabelController : MonoBehaviour
     {
         borderMode = (borderMode + 1) % 4;
         ApplyVisualStyle();
+        SaveState();
     }
 
     internal void SetBorderMode(int index)
@@ -164,12 +185,14 @@ internal sealed class LockerLabelController : MonoBehaviour
 
         borderMode = normalized;
         ApplyVisualStyle();
+        SaveState();
     }
 
     internal void CycleBorderPatternMode()
     {
         borderPatternMode = (borderPatternMode + 1) % 4;
         ApplyVisualStyle();
+        SaveState();
     }
 
     internal void SetBorderPatternMode(int index)
@@ -182,12 +205,14 @@ internal sealed class LockerLabelController : MonoBehaviour
 
         borderPatternMode = normalized;
         ApplyVisualStyle();
+        SaveState();
     }
 
     internal void CycleTextStyleMode()
     {
         textStyleMode = (textStyleMode + 1) % 4;
         ApplyVisualStyle();
+        SaveState();
     }
 
     internal void SetTextStyleMode(int index)
@@ -200,6 +225,7 @@ internal sealed class LockerLabelController : MonoBehaviour
 
         textStyleMode = normalized;
         ApplyVisualStyle();
+        SaveState();
     }
 
     internal int BackgroundColorCount => TextPalette.Length;
@@ -220,6 +246,7 @@ internal sealed class LockerLabelController : MonoBehaviour
         {
             backgroundMode = -1;
             ApplyVisualStyle();
+            SaveState();
             return;
         }
 
@@ -236,6 +263,7 @@ internal sealed class LockerLabelController : MonoBehaviour
 
         backgroundMode = normalized;
         ApplyVisualStyle();
+        SaveState();
     }
 
     internal int TextColorCount => TextPalette.Length;
@@ -265,6 +293,7 @@ internal sealed class LockerLabelController : MonoBehaviour
 
         textColorMode = normalized;
         ApplyVisualStyle();
+        SaveState();
     }
 
     private void EnsureWorldLabel()
@@ -751,41 +780,68 @@ internal sealed class LockerLabelController : MonoBehaviour
     internal void SetCustomLabel(string newLabel)
     {
         customLabel = newLabel?.Trim() ?? string.Empty;
-        ApplyLabel();
+        ApplyLabel(true);
+        SaveState();
     }
 
     internal void UpdateLabelPreview(string previewText)
     {
         customLabel = previewText?.Trim() ?? string.Empty;
-        ApplyLabel();
+        ApplyLabel(false);
+    }
+
+    private void SaveState()
+    {
+        if (storageContainer == null)
+        {
+            return;
+        }
+
+        storageContainer.storageLabel = string.IsNullOrWhiteSpace(customLabel) ? DefaultStorageLabelKey : customLabel;
+        if (ItemsContainerLabelField != null && storageContainer.container != null)
+        {
+            ItemsContainerLabelField.SetValue(storageContainer.container,
+                string.IsNullOrWhiteSpace(customLabel) ? DefaultStorageLabelKey : customLabel);
+        }
+
     }
 
     internal static void ClearActiveRenameSession()
     {
     }
 
-    private void ApplyLabel()
+    private void ApplyLabel(bool persist)
     {
         if (storageContainer == null || storageContainer.container == null || ItemsContainerLabelField == null)
         {
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(customLabel))
+        if (persist)
         {
-            storageContainer.storageLabel = DefaultStorageLabelKey;
-            ItemsContainerLabelField.SetValue(storageContainer.container, DefaultStorageLabelKey);
-            SetWorldLabelText(string.Empty);
-            UpdateLabelVisibility();
-            return;
+            SaveState();
         }
-
-        storageContainer.storageLabel = customLabel;
-        ItemsContainerLabelField.SetValue(storageContainer.container, customLabel);
         SetWorldLabelText(customLabel);
         ApplyVisualStyle();
         UpdateLabelVisibility();
     }
+
+    internal void PersistCurrentStyle()
+    {
+        SaveState();
+    }
+
+    internal void ResetStyleToDefault()
+    {
+        borderMode = 0;
+        borderPatternMode = 0;
+        textStyleMode = 0;
+        backgroundMode = -1;
+        textColorMode = 0;
+        ApplyVisualStyle();
+        SaveState();
+    }
+
 }
 
 internal static class LockerLabelInput

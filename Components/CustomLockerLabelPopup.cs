@@ -5,6 +5,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 using UWE;
+using System.Linq;
 
 namespace LockerLabel.Components;
 
@@ -20,6 +21,10 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
     // --- Input row ---
     private const float InputRowHeight = 48f;
+    private const float InputClearButtonSize = 24f;
+    private const float InputClearButtonPaddingRight = 8f;
+    private const float InputClearButtonPaddingTop = 12f;
+    private const float InputTextRightPaddingForClear = 34f;
     private const float FallbackInputTextInsetX = 5f;
     private const float FallbackInputTextInsetY = 4f;
 
@@ -40,8 +45,9 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
     private const float StyleButtonSize = 52f;
     private const float StyleColorPreviewSize = 32f;
     private const float CopyPasteIconSize = 26f;
-    private const string ExternalCopyPngPath = @"D:\Z_REPO\SubCraftica\SubCraftica\Assets\copy.png";
-    private const string ExternalPastePngPath = @"D:\Z_REPO\SubCraftica\SubCraftica\Assets\paste.png";
+    private const string EmbeddedCopyResourceSuffix = ".Assets.copy.png";
+    private const string EmbeddedPasteResourceSuffix = ".Assets.paste.png";
+    private const string EmbeddedBinResourceSuffix = ".Assets.bin.png";
 
     private const int SwatchPickerColumns = 8;
 
@@ -65,6 +71,7 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
     private static Sprite copyStyleSprite;
     private static Sprite pasteStyleSprite;
+    private static Sprite binStyleSprite;
     private static Sprite stylePreviewRoundedSprite;
     private static Sprite stylePreviewBorderSprite;
     private static bool copyPasteSpritesLoaded;
@@ -275,6 +282,14 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
             inputField.textComponent = text;
             inputField.textViewport = textRt;
         }
+
+        AddInputClearButton(fieldGO.transform as RectTransform);
+
+        if (inputField.textViewport != null)
+        {
+            Vector2 offsetMax = inputField.textViewport.offsetMax;
+            inputField.textViewport.offsetMax = new Vector2(-InputTextRightPaddingForClear, offsetMax.y);
+        }
     }
 
     // --- Bottom rows: actions + style controls ---
@@ -408,8 +423,8 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         styleRowRightRt.SetParent(styleRowRt, false);
 
         LayoutElement styleRowRightLayout = styleRowRight.GetComponent<LayoutElement>();
-        styleRowRightLayout.preferredWidth = (StyleButtonSize * 2f) + StyleButtonsGap;
-        styleRowRightLayout.minWidth = (StyleButtonSize * 2f) + StyleButtonsGap;
+        styleRowRightLayout.preferredWidth = (StyleButtonSize * 3f) + (StyleButtonsGap * 2f);
+        styleRowRightLayout.minWidth = (StyleButtonSize * 3f) + (StyleButtonsGap * 2f);
         styleRowRightLayout.preferredHeight = StyleButtonSize;
         styleRowRightLayout.minHeight = StyleButtonSize;
         styleRowRightLayout.flexibleWidth = 1f;
@@ -437,6 +452,10 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         GameObject copyButtonGO = CreateSquareStyleButton(template, styleRowRightRt, "CopyStyleButton");
         HookButton(copyButtonGO, OnCopyStyleClicked);
         SetPngCopyPasteIcon(copyButtonGO, true);
+
+        GameObject clearStyleButtonGO = CreateSquareStyleButton(template, styleRowRightRt, "ClearStyleButton");
+        HookButton(clearStyleButtonGO, OnClearStyleClicked);
+        SetPngBinIcon(clearStyleButtonGO);
 
         UpdateCopyPasteButtons();
     }
@@ -566,6 +585,55 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         return isCopy ? copyStyleSprite : pasteStyleSprite;
     }
 
+    private static Image SetPngBinIcon(GameObject buttonGO)
+    {
+        if (buttonGO == null)
+        {
+            return null;
+        }
+
+        TextMeshProUGUI label = buttonGO.GetComponentInChildren<TextMeshProUGUI>(true);
+        if (label != null)
+        {
+            label.text = string.Empty;
+        }
+
+        Transform oldSpriteIcon = buttonGO.transform.Find("Icon");
+        if (oldSpriteIcon != null)
+        {
+            UnityEngine.Object.Destroy(oldSpriteIcon.gameObject);
+        }
+
+        GameObject root = new("Icon", typeof(RectTransform), typeof(Image));
+        RectTransform rootRt = (RectTransform)root.transform;
+        rootRt.SetParent(buttonGO.transform, false);
+        rootRt.anchorMin = new Vector2(0.5f, 0.5f);
+        rootRt.anchorMax = new Vector2(0.5f, 0.5f);
+        rootRt.pivot = new Vector2(0.5f, 0.5f);
+        rootRt.sizeDelta = new Vector2(CopyPasteIconSize, CopyPasteIconSize);
+
+        Image icon = root.GetComponent<Image>();
+        icon.raycastTarget = false;
+        icon.preserveAspect = true;
+        icon.color = Color.white;
+
+        EnsureCopyPasteSpritesLoaded();
+        if (binStyleSprite != null)
+        {
+            icon.sprite = binStyleSprite;
+            return icon;
+        }
+
+        if (label != null)
+        {
+            label.text = "R";
+            label.alignment = TextAlignmentOptions.Center;
+        }
+
+        UnityEngine.Object.Destroy(root);
+        return null;
+    }
+
     private static void EnsureCopyPasteSpritesLoaded()
     {
         if (copyPasteSpritesLoaded)
@@ -575,9 +643,10 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
         copyPasteSpritesLoaded = true;
 
-        copyStyleSprite = TryLoadSprite(ExternalCopyPngPath);
-        pasteStyleSprite = TryLoadSprite(ExternalPastePngPath);
-        if (copyStyleSprite != null && pasteStyleSprite != null)
+        copyStyleSprite = TryLoadEmbeddedSprite(EmbeddedCopyResourceSuffix, "copy");
+        pasteStyleSprite = TryLoadEmbeddedSprite(EmbeddedPasteResourceSuffix, "paste");
+        binStyleSprite = TryLoadEmbeddedSprite(EmbeddedBinResourceSuffix, "bin");
+        if (copyStyleSprite != null && pasteStyleSprite != null && binStyleSprite != null)
         {
             return;
         }
@@ -599,9 +668,48 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
         string[] copyNames = { "copy.png", "copy_icon.png", "icon_copy.png" };
         string[] pasteNames = { "paste.png", "paste_icon.png", "icon_paste.png" };
+        string[] binNames = { "bin.png", "trash.png", "delete.png" };
 
         copyStyleSprite ??= TryLoadFirstSprite(roots, copyNames);
         pasteStyleSprite ??= TryLoadFirstSprite(roots, pasteNames);
+        binStyleSprite ??= TryLoadFirstSprite(roots, binNames);
+    }
+
+    private static Sprite TryLoadEmbeddedSprite(string resourceSuffix, string fallbackName)
+    {
+        Assembly assembly = typeof(CustomLockerLabelPopup).Assembly;
+        string resource = assembly.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith(resourceSuffix, StringComparison.OrdinalIgnoreCase));
+        if (string.IsNullOrWhiteSpace(resource))
+        {
+            return null;
+        }
+
+        using Stream stream = assembly.GetManifestResourceStream(resource);
+        if (stream == null)
+        {
+            return null;
+        }
+
+        using MemoryStream ms = new();
+        stream.CopyTo(ms);
+        byte[] bytes = ms.ToArray();
+        if (bytes.Length == 0)
+        {
+            return null;
+        }
+
+        Texture2D texture = new(2, 2, TextureFormat.ARGB32, false);
+        if (!TryLoadPngIntoTexture(texture, bytes))
+        {
+            UnityEngine.Object.Destroy(texture);
+            return null;
+        }
+
+        texture.name = fallbackName;
+        texture.wrapMode = TextureWrapMode.Clamp;
+        texture.filterMode = FilterMode.Bilinear;
+
+        return Sprite.Create(texture, new Rect(0f, 0f, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
     }
 
     private static Sprite TryLoadFirstSprite(string[] roots, string[] names)
@@ -1082,6 +1190,76 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         button.onClick.AddListener(onClick);
     }
 
+    private void AddInputClearButton(RectTransform inputRoot)
+    {
+        if (inputRoot == null)
+        {
+            return;
+        }
+
+        Transform existing = inputRoot.Find("ClearButton");
+        if (existing != null)
+        {
+            UnityEngine.Object.Destroy(existing.gameObject);
+        }
+
+        GameObject clearGO = new("ClearButton", typeof(RectTransform), typeof(Image), typeof(Button));
+        RectTransform clearRt = (RectTransform)clearGO.transform;
+        clearRt.SetParent(inputRoot, false);
+        clearRt.anchorMin = new Vector2(1f, 1f);
+        clearRt.anchorMax = new Vector2(1f, 1f);
+        clearRt.pivot = new Vector2(1f, 1f);
+        clearRt.sizeDelta = new Vector2(InputClearButtonSize, InputClearButtonSize);
+        clearRt.anchoredPosition = new Vector2(-InputClearButtonPaddingRight, -InputClearButtonPaddingTop);
+
+        Image clearBg = clearGO.GetComponent<Image>();
+        clearBg.raycastTarget = true;
+        clearBg.color = new Color(0.2f, 0.2f, 0.2f, 0.85f);
+
+        Button clearBtn = clearGO.GetComponent<Button>();
+        clearBtn.transition = Selectable.Transition.ColorTint;
+        clearBtn.targetGraphic = clearBg;
+        ColorBlock cb = clearBtn.colors;
+        cb.normalColor = new Color(0.2f, 0.2f, 0.2f, 0.85f);
+        cb.highlightedColor = new Color(0.26f, 0.26f, 0.26f, 0.95f);
+        cb.pressedColor = new Color(0.16f, 0.16f, 0.16f, 1f);
+        cb.selectedColor = cb.highlightedColor;
+        cb.disabledColor = new Color(0.2f, 0.2f, 0.2f, 0.4f);
+        clearBtn.colors = cb;
+        clearBtn.onClick.RemoveAllListeners();
+        clearBtn.onClick.AddListener(OnClearInputClicked);
+
+        GameObject textGO = new("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+        RectTransform textRt = (RectTransform)textGO.transform;
+        textRt.SetParent(clearRt, false);
+        textRt.anchorMin = Vector2.zero;
+        textRt.anchorMax = Vector2.one;
+        textRt.offsetMin = Vector2.zero;
+        textRt.offsetMax = Vector2.zero;
+
+        TextMeshProUGUI text = textGO.GetComponent<TextMeshProUGUI>();
+        text.text = "X";
+        text.alignment = TextAlignmentOptions.Center;
+        text.fontSize = 15f;
+        text.color = Color.white;
+        text.raycastTarget = false;
+    }
+
+    private void OnClearInputClicked()
+    {
+        if (!isOpen || inputField == null)
+        {
+            return;
+        }
+
+        inputField.text = string.Empty;
+        inputField.caretPosition = 0;
+        inputField.selectionAnchorPosition = 0;
+        inputField.selectionFocusPosition = 0;
+        inputField.Select();
+        inputField.ActivateInputField();
+    }
+
     // --- Style button handlers ---
     private void OnBorderModeClicked()
     {
@@ -1148,6 +1326,17 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         activeController.SetTextColorMode(copiedStyle.TextColorMode);
         RefreshStyleButtons();
         UpdateCopyPasteButtons();
+    }
+
+    private void OnClearStyleClicked()
+    {
+        if (!isOpen || activeController == null)
+        {
+            return;
+        }
+
+        activeController.ResetStyleToDefault();
+        RefreshStyleButtons();
     }
 
     private void OnBorderPatternModeClicked()
