@@ -69,7 +69,7 @@ internal sealed class LockerLabelController : MonoBehaviour
     private string customLabel = string.Empty;
 
     private int borderMode;
-    private int backgroundMode;
+    private int backgroundMode = -1;
     private int textColorMode;
 
     private float nextOcclusionCheckTime;
@@ -91,7 +91,9 @@ internal sealed class LockerLabelController : MonoBehaviour
     internal int BackgroundMode => backgroundMode;
     internal int TextColorMode => textColorMode;
     internal Color CurrentTextColor => TextPalette[Mathf.Clamp(textColorMode, 0, TextPalette.Length - 1)];
-    internal Color CurrentBackgroundColor => TextPalette[Mathf.Clamp(backgroundMode, 0, TextPalette.Length - 1)];
+    internal Color CurrentBackgroundColor => backgroundMode < 0
+        ? new Color(0f, 0f, 0f, 0f)
+        : TextPalette[Mathf.Clamp(backgroundMode, 0, TextPalette.Length - 1)];
 
     internal void Initialize(StorageContainer container)
     {
@@ -147,6 +149,18 @@ internal sealed class LockerLabelController : MonoBehaviour
         ApplyVisualStyle();
     }
 
+    internal void SetBorderMode(int index)
+    {
+        int normalized = index % 4;
+        if (normalized < 0)
+        {
+            normalized += 4;
+        }
+
+        borderMode = normalized;
+        ApplyVisualStyle();
+    }
+
     internal int BackgroundColorCount => TextPalette.Length;
 
     internal Color GetBackgroundColorAt(int index)
@@ -161,6 +175,13 @@ internal sealed class LockerLabelController : MonoBehaviour
 
     internal void SetBackgroundMode(int index)
     {
+        if (index < 0)
+        {
+            backgroundMode = -1;
+            ApplyVisualStyle();
+            return;
+        }
+
         if (TextPalette.Length == 0)
         {
             return;
@@ -401,8 +422,9 @@ internal sealed class LockerLabelController : MonoBehaviour
 
         if (backgroundImage != null)
         {
-            backgroundImage.color = CurrentBackgroundColor;
-            backgroundImage.enabled = true;
+            bool showBackground = backgroundMode >= 0;
+            backgroundImage.color = showBackground ? CurrentBackgroundColor : new Color(0f, 0f, 0f, 0f);
+            backgroundImage.enabled = showBackground;
         }
 
         float thickness = borderMode switch
@@ -486,7 +508,7 @@ internal sealed class LockerLabelController : MonoBehaviour
 
         if (backgroundImage != null)
         {
-            backgroundImage.enabled = isVisible;
+            backgroundImage.enabled = isVisible && backgroundMode >= 0;
         }
 
         bool showBorder = isVisible && borderMode > 0;

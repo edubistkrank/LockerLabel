@@ -19,8 +19,10 @@ internal sealed class SwatchColorPicker : MonoBehaviour
     private Action<int> onAccept;
     private Action onCancel;
     private Func<int, Color> colorProvider;
+    private bool includeNoColorOption;
 
     private RectTransform swatchGridRoot;
+    private GameObject noColorRing;
     private int selectedIndex;
     private int originalIndex;
     private int colorCount;
@@ -36,7 +38,8 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         Func<int, Color> colorProvider,
         Action<int> onPreview,
         Action<int> onAccept,
-        Action onCancel)
+        Action onCancel,
+        bool includeNoColorOption = false)
     {
         if (parent == null)
         {
@@ -52,7 +55,7 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         rootRt.offsetMax = Vector2.zero;
 
         SwatchColorPicker picker = root.GetComponent<SwatchColorPicker>();
-        picker.Initialize(initialIndex, colorCount, columns, colorProvider, onPreview, onAccept, onCancel);
+        picker.Initialize(initialIndex, colorCount, columns, colorProvider, onPreview, onAccept, onCancel, includeNoColorOption);
         return picker;
     }
 
@@ -63,7 +66,8 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         Func<int, Color> colorProvider,
         Action<int> onPreview,
         Action<int> onAccept,
-        Action onCancel)
+        Action onCancel,
+        bool includeNoColorOption)
     {
         this.colorCount = Mathf.Max(0, colorCount);
         this.columns = Mathf.Max(1, columns);
@@ -71,8 +75,11 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         this.onPreview = onPreview;
         this.onAccept = onAccept;
         this.onCancel = onCancel;
+        this.includeNoColorOption = includeNoColorOption;
 
-        originalIndex = Mathf.Clamp(initialIndex, 0, Mathf.Max(0, this.colorCount - 1));
+        originalIndex = includeNoColorOption && initialIndex < 0
+            ? -1
+            : Mathf.Clamp(initialIndex, 0, Mathf.Max(0, this.colorCount - 1));
         selectedIndex = originalIndex;
 
         Image overlayImage = GetComponent<Image>();
@@ -135,6 +142,10 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         grid.childAlignment = TextAnchor.UpperLeft;
 
         BuildSwatches();
+        if (this.includeNoColorOption)
+        {
+            BuildNoColorSwatch(panelRt, gridWidth, gridHeight);
+        }
 
         GameObject okButton = CreateOkButton(panelRt);
         RectTransform okRt = (RectTransform)okButton.transform;
@@ -146,6 +157,8 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         Button ok = okButton.GetComponent<Button>();
         ok.onClick.RemoveAllListeners();
         ok.onClick.AddListener(AcceptAndClose);
+
+        RefreshSelectionVisuals();
     }
 
     private GameObject CreateOkButton(Transform parent)
@@ -220,6 +233,70 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         RefreshSelectionVisuals();
     }
 
+    private void BuildNoColorSwatch(RectTransform panelRt, float gridWidth, float gridHeight)
+    {
+        GameObject noColor = new("NoColorSwatch", typeof(RectTransform), typeof(Image), typeof(Button));
+        RectTransform noColorRt = (RectTransform)noColor.transform;
+        noColorRt.SetParent(panelRt, false);
+        noColorRt.anchorMin = new Vector2(0.5f, 1f);
+        noColorRt.anchorMax = new Vector2(0.5f, 1f);
+        noColorRt.pivot = new Vector2(0.5f, 1f);
+        noColorRt.sizeDelta = new Vector2(CellSize, CellSize);
+        noColorRt.anchoredPosition = new Vector2(
+            -(gridWidth * 0.5f) + (CellSize * 0.5f),
+            -(PanelPadding + gridHeight + PanelBottomGap + ((OkButtonHeight - CellSize) * 0.5f)));
+
+        Image noColorImage = noColor.GetComponent<Image>();
+        noColorImage.type = Image.Type.Simple;
+        noColorImage.color = Color.white;
+        noColorImage.raycastTarget = true;
+
+        GameObject slash = new("NoColorSlash", typeof(RectTransform), typeof(Image));
+        RectTransform slashRt = (RectTransform)slash.transform;
+        slashRt.SetParent(noColorRt, false);
+        slashRt.anchorMin = new Vector2(0.5f, 0.5f);
+        slashRt.anchorMax = new Vector2(0.5f, 0.5f);
+        slashRt.pivot = new Vector2(0.5f, 0.5f);
+        slashRt.sizeDelta = new Vector2(4f, CellSize + 6f);
+        slashRt.localEulerAngles = new Vector3(0f, 0f, -45f);
+
+        Image slashImage = slash.GetComponent<Image>();
+        slashImage.type = Image.Type.Simple;
+        slashImage.color = new Color(0.9f, 0.1f, 0.1f, 1f);
+        slashImage.raycastTarget = false;
+
+        GameObject ring = new("SelectedRing", typeof(RectTransform), typeof(Image));
+        RectTransform ringRt = (RectTransform)ring.transform;
+        ringRt.SetParent(noColorRt, false);
+        ringRt.anchorMin = Vector2.zero;
+        ringRt.anchorMax = Vector2.one;
+        ringRt.offsetMin = new Vector2(-2f, -2f);
+        ringRt.offsetMax = new Vector2(2f, 2f);
+
+        Image ringImage = ring.GetComponent<Image>();
+        ringImage.type = Image.Type.Simple;
+        ringImage.color = Color.white;
+        ringImage.raycastTarget = false;
+
+        noColorRing = ring;
+
+        Button button = noColor.GetComponent<Button>();
+        button.onClick.RemoveAllListeners();
+        button.onClick.AddListener(OnNoColorClicked);
+    }
+
+    private void OnNoColorClicked()
+    {
+        if (!includeNoColorOption)
+        {
+            return;
+        }
+
+        selectedIndex = -1;
+        onPreview?.Invoke(-1);
+        RefreshSelectionVisuals();
+    }
+
     private void RefreshSelectionVisuals()
     {
         if (swatchGridRoot == null)
@@ -235,6 +312,11 @@ internal sealed class SwatchColorPicker : MonoBehaviour
             {
                 ring.gameObject.SetActive(i == selectedIndex);
             }
+        }
+
+        if (noColorRing != null)
+        {
+            noColorRing.SetActive(selectedIndex < 0);
         }
     }
 

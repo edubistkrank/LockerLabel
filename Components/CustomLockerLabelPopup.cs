@@ -53,6 +53,18 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
     private TextMeshProUGUI borderModeText;
     private Image backgroundColorPreview;
     private Image textColorPreview;
+    private Button pasteButton;
+    private Color pasteButtonEnabledColor;
+
+    private struct CopiedStyle
+    {
+        internal int BorderMode;
+        internal int BackgroundMode;
+        internal int TextColorMode;
+    }
+
+    private static bool hasCopiedStyle;
+    private static CopiedStyle copiedStyle;
 
     private enum PickerTarget
     {
@@ -328,39 +340,79 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         styleRowHlg.spacing = 0f;
         styleRowHlg.padding = new RectOffset(0, 0, 0, 0);
         styleRowHlg.childAlignment = TextAnchor.UpperLeft;
-        styleRowHlg.childControlWidth = false;
+        styleRowHlg.childControlWidth = true;
         styleRowHlg.childControlHeight = false;
-        styleRowHlg.childForceExpandWidth = false;
+        styleRowHlg.childForceExpandWidth = true;
         styleRowHlg.childForceExpandHeight = false;
 
-        GameObject styleColumn = new("StyleColumn", typeof(RectTransform), typeof(LayoutElement), typeof(VerticalLayoutGroup));
-        RectTransform styleColumnRt = (RectTransform)styleColumn.transform;
-        styleColumnRt.SetParent(styleRowRt, false);
+        GameObject styleRowButtons = new("StyleRowButtons", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+        RectTransform styleRowButtonsRt = (RectTransform)styleRowButtons.transform;
+        styleRowButtonsRt.SetParent(styleRowRt, false);
 
-        LayoutElement styleLayout = styleColumn.GetComponent<LayoutElement>();
-        styleLayout.preferredWidth = StyleColumnWidth;
-        styleLayout.minWidth = StyleColumnWidth;
+        LayoutElement styleButtonsLayout = styleRowButtons.GetComponent<LayoutElement>();
+        styleButtonsLayout.preferredWidth = (StyleButtonSize * 3f) + (StyleButtonsGap * 2f);
+        styleButtonsLayout.minWidth = (StyleButtonSize * 3f) + (StyleButtonsGap * 2f);
+        styleButtonsLayout.preferredHeight = StyleButtonSize;
+        styleButtonsLayout.minHeight = StyleButtonSize;
 
-        VerticalLayoutGroup styleVlg = styleColumn.GetComponent<VerticalLayoutGroup>();
-        styleVlg.spacing = StyleButtonsGap;
-        styleVlg.childAlignment = TextAnchor.UpperCenter;
-        styleVlg.childControlWidth = false;
-        styleVlg.childControlHeight = false;
-        styleVlg.childForceExpandWidth = false;
-        styleVlg.childForceExpandHeight = false;
+        HorizontalLayoutGroup styleButtonsHlg = styleRowButtons.GetComponent<HorizontalLayoutGroup>();
+        styleButtonsHlg.spacing = StyleButtonsGap;
+        styleButtonsHlg.padding = new RectOffset(0, 0, 0, 0);
+        styleButtonsHlg.childAlignment = TextAnchor.UpperLeft;
+        styleButtonsHlg.childControlWidth = false;
+        styleButtonsHlg.childControlHeight = false;
+        styleButtonsHlg.childForceExpandWidth = false;
+        styleButtonsHlg.childForceExpandHeight = false;
 
-        GameObject borderButton = CreateSquareStyleButton(template, styleColumnRt, "BorderModeButton");
+        GameObject textButton = CreateSquareStyleButton(template, styleRowButtonsRt, "TextModeButton");
+        HookButton(textButton, OnTextColorModeClicked);
+        textColorPreview = GetOrCreateColorPreview(textButton, "TextColorPreview");
+
+        GameObject bgButton = CreateSquareStyleButton(template, styleRowButtonsRt, "BackgroundModeButton");
+        HookButton(bgButton, OnBackgroundModeClicked);
+        backgroundColorPreview = GetOrCreateColorPreview(bgButton, "BackgroundColorPreview");
+
+        GameObject borderButton = CreateSquareStyleButton(template, styleRowButtonsRt, "BorderModeButton");
         HookButton(borderButton, OnBorderModeClicked);
         borderModeText = GetOrCreateButtonText(borderButton, "0");
         borderModeText.alignment = TextAlignmentOptions.Center;
 
-        GameObject bgButton = CreateSquareStyleButton(template, styleColumnRt, "BackgroundModeButton");
-        HookButton(bgButton, OnBackgroundModeClicked);
-        backgroundColorPreview = GetOrCreateColorPreview(bgButton, "BackgroundColorPreview");
+        GameObject styleRowRight = new("StyleRowRight", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+        RectTransform styleRowRightRt = (RectTransform)styleRowRight.transform;
+        styleRowRightRt.SetParent(styleRowRt, false);
 
-        GameObject textButton = CreateSquareStyleButton(template, styleColumnRt, "TextModeButton");
-        HookButton(textButton, OnTextColorModeClicked);
-        textColorPreview = GetOrCreateColorPreview(textButton, "TextColorPreview");
+        LayoutElement styleRowRightLayout = styleRowRight.GetComponent<LayoutElement>();
+        styleRowRightLayout.preferredWidth = (StyleButtonSize * 2f) + StyleButtonsGap;
+        styleRowRightLayout.minWidth = (StyleButtonSize * 2f) + StyleButtonsGap;
+        styleRowRightLayout.preferredHeight = StyleButtonSize;
+        styleRowRightLayout.minHeight = StyleButtonSize;
+        styleRowRightLayout.flexibleWidth = 1f;
+
+        HorizontalLayoutGroup styleRowRightHlg = styleRowRight.GetComponent<HorizontalLayoutGroup>();
+        styleRowRightHlg.spacing = StyleButtonsGap;
+        styleRowRightHlg.padding = new RectOffset(0, 0, 0, 0);
+        styleRowRightHlg.childAlignment = TextAnchor.UpperRight;
+        styleRowRightHlg.childControlWidth = false;
+        styleRowRightHlg.childControlHeight = false;
+        styleRowRightHlg.childForceExpandWidth = false;
+        styleRowRightHlg.childForceExpandHeight = false;
+
+        GameObject pasteButtonGO = CreateSquareStyleButton(template, styleRowRightRt, "PasteStyleButton");
+        HookButton(pasteButtonGO, OnPasteStyleClicked);
+        SetVectorCopyPasteIcon(pasteButtonGO, false);
+        pasteButton = pasteButtonGO.GetComponent<Button>();
+        if (pasteButton != null)
+        {
+            pasteButton.transition = Selectable.Transition.None;
+            Image pasteBg = pasteButton.GetComponent<Image>();
+            pasteButtonEnabledColor = pasteBg != null ? pasteBg.color : new Color(0.35f, 0.35f, 0.35f, 1f);
+        }
+
+        GameObject copyButtonGO = CreateSquareStyleButton(template, styleRowRightRt, "CopyStyleButton");
+        HookButton(copyButtonGO, OnCopyStyleClicked);
+        SetVectorCopyPasteIcon(copyButtonGO, true);
+
+        UpdateCopyPasteButtons();
     }
 
     // --- Small square style buttons ---
@@ -425,6 +477,130 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         label.alignment = TextAlignmentOptions.Center;
         label.fontSize = Mathf.Max(label.fontSize, 18f);
         return label;
+    }
+
+    private static void SetButtonIcon(GameObject buttonGO, string icon)
+    {
+        if (buttonGO == null)
+        {
+            return;
+        }
+
+        TextMeshProUGUI label = GetOrCreateButtonText(buttonGO, icon);
+        label.text = icon;
+        label.fontSize = Mathf.Max(label.fontSize, 20f);
+        label.alignment = TextAlignmentOptions.Center;
+        label.richText = false;
+
+        for (int i = 0; i < buttonGO.transform.childCount; i++)
+        {
+            Transform child = buttonGO.transform.GetChild(i);
+            if (child.name.EndsWith("ColorPreview", StringComparison.Ordinal))
+            {
+                child.gameObject.SetActive(false);
+            }
+        }
+    }
+
+    private static void SetVectorCopyPasteIcon(GameObject buttonGO, bool isCopy)
+    {
+        if (buttonGO == null)
+        {
+            return;
+        }
+
+        TextMeshProUGUI label = buttonGO.GetComponentInChildren<TextMeshProUGUI>(true);
+        if (label != null)
+        {
+            label.text = string.Empty;
+        }
+
+        Transform oldSpriteIcon = buttonGO.transform.Find("Icon");
+        if (oldSpriteIcon != null)
+        {
+            UnityEngine.Object.Destroy(oldSpriteIcon.gameObject);
+        }
+
+        Transform oldVectorIcon = buttonGO.transform.Find("VectorIcon");
+        if (oldVectorIcon != null)
+        {
+            UnityEngine.Object.Destroy(oldVectorIcon.gameObject);
+        }
+
+        GameObject root = new("VectorIcon", typeof(RectTransform));
+        RectTransform rootRt = (RectTransform)root.transform;
+        rootRt.SetParent(buttonGO.transform, false);
+        rootRt.anchorMin = new Vector2(0.5f, 0.5f);
+        rootRt.anchorMax = new Vector2(0.5f, 0.5f);
+        rootRt.pivot = new Vector2(0.5f, 0.5f);
+        rootRt.sizeDelta = new Vector2(34f, 34f);
+
+        Color iconColor = Color.white;
+        if (isCopy)
+        {
+            DrawCopyIcon(rootRt, iconColor);
+        }
+        else
+        {
+            DrawPasteIcon(rootRt, iconColor);
+        }
+    }
+
+    private static void DrawCopyIcon(RectTransform parent, Color color)
+    {
+        CreateVectorFrame(parent, "BackSheet", new Vector2(14f, 16f), new Vector2(3f, 3f), 2f, color);
+        CreateVectorFrame(parent, "FrontSheet", new Vector2(14f, 16f), new Vector2(-3f, -3f), 2f, color);
+    }
+
+    private static void DrawPasteIcon(RectTransform parent, Color color)
+    {
+        CreateVectorFrame(parent, "BucketBody", new Vector2(14f, 16f), new Vector2(0f, 4f), 2f, color);
+        CreateVectorRect(parent, "BucketHandle", new Vector2(8f, 2f), new Vector2(0f, 14f), color);
+        CreateVectorRect(parent, "Neck", new Vector2(3f, 8f), new Vector2(0f, -8f), color);
+        CreateVectorLine(parent, "TipL", new Vector2(-1f, -13f), 5f, 2.5f, -55f, color);
+        CreateVectorLine(parent, "TipR", new Vector2(1f, -13f), 5f, 2.5f, 55f, color);
+        CreateVectorRect(parent, "FlowBase", new Vector2(24f, 2.8f), new Vector2(0f, -16f), color);
+    }
+
+    private static void CreateVectorFrame(RectTransform parent, string name, Vector2 size, Vector2 pos, float thickness, Color color)
+    {
+        CreateVectorRect(parent, name + "Top", new Vector2(size.x, thickness), pos + new Vector2(0f, (size.y * 0.5f) - (thickness * 0.5f)), color);
+        CreateVectorRect(parent, name + "Bottom", new Vector2(size.x, thickness), pos + new Vector2(0f, -(size.y * 0.5f) + (thickness * 0.5f)), color);
+        CreateVectorRect(parent, name + "Left", new Vector2(thickness, size.y), pos + new Vector2(-(size.x * 0.5f) + (thickness * 0.5f), 0f), color);
+        CreateVectorRect(parent, name + "Right", new Vector2(thickness, size.y), pos + new Vector2((size.x * 0.5f) - (thickness * 0.5f), 0f), color);
+    }
+
+    private static void CreateVectorRect(RectTransform parent, string name, Vector2 size, Vector2 pos, Color color)
+    {
+        GameObject go = new(name, typeof(RectTransform), typeof(Image));
+        RectTransform rt = (RectTransform)go.transform;
+        rt.SetParent(parent, false);
+        rt.anchorMin = new Vector2(0.5f, 0.5f);
+        rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = size;
+        rt.anchoredPosition = pos;
+
+        Image img = go.GetComponent<Image>();
+        img.color = color;
+        img.raycastTarget = false;
+    }
+
+    private static void CreateVectorLine(RectTransform parent, string name, Vector2 pos, float length, float thickness, float rotationZ, Color color)
+    {
+        GameObject go = new(name, typeof(RectTransform), typeof(Image));
+        RectTransform rt = (RectTransform)go.transform;
+        rt.SetParent(parent, false);
+        rt.anchorMin = new Vector2(0.5f, 0.5f);
+        rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.sizeDelta = new Vector2(length, thickness);
+        rt.anchoredPosition = pos;
+        rt.localEulerAngles = new Vector3(0f, 0f, rotationZ);
+
+        Image img = go.GetComponent<Image>();
+        img.color = color;
+        img.raycastTarget = false;
     }
 
     private static Image GetOrCreateColorPreview(GameObject buttonGO, string name)
@@ -616,6 +792,38 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         OpenTextColorSwatchPicker();
     }
 
+    private void OnCopyStyleClicked()
+    {
+        if (!isOpen || activeController == null)
+        {
+            return;
+        }
+
+        copiedStyle = new CopiedStyle
+        {
+            BorderMode = activeController.BorderMode,
+            BackgroundMode = activeController.BackgroundMode,
+            TextColorMode = activeController.TextColorMode
+        };
+
+        hasCopiedStyle = true;
+        UpdateCopyPasteButtons();
+    }
+
+    private void OnPasteStyleClicked()
+    {
+        if (!isOpen || activeController == null || !hasCopiedStyle)
+        {
+            return;
+        }
+
+        activeController.SetBorderMode(copiedStyle.BorderMode);
+        activeController.SetBackgroundMode(copiedStyle.BackgroundMode);
+        activeController.SetTextColorMode(copiedStyle.TextColorMode);
+        RefreshStyleButtons();
+        UpdateCopyPasteButtons();
+    }
+
     private void RefreshStyleButtons()
     {
         if (activeController == null)
@@ -630,12 +838,106 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
         if (backgroundColorPreview != null)
         {
-            backgroundColorPreview.color = activeController.CurrentBackgroundColor;
+            if (activeController.BackgroundMode < 0)
+            {
+                backgroundColorPreview.color = Color.white;
+                EnsureNoColorOverlay(backgroundColorPreview.transform as RectTransform);
+            }
+            else
+            {
+                backgroundColorPreview.color = activeController.CurrentBackgroundColor;
+                RemoveNoColorOverlay(backgroundColorPreview.transform as RectTransform);
+            }
         }
 
         if (textColorPreview != null)
         {
             textColorPreview.color = activeController.CurrentTextColor;
+        }
+
+        UpdateCopyPasteButtons();
+    }
+
+    private void UpdateCopyPasteButtons()
+    {
+        if (pasteButton == null)
+        {
+            return;
+        }
+
+        pasteButton.interactable = hasCopiedStyle;
+
+        ColorBlock colors = pasteButton.colors;
+        colors.normalColor = hasCopiedStyle
+            ? new Color(1f, 1f, 1f, 1f)
+            : new Color(0.72f, 0.72f, 0.72f, 1f);
+        colors.highlightedColor = hasCopiedStyle
+            ? new Color(1f, 1f, 1f, 1f)
+            : new Color(0.72f, 0.72f, 0.72f, 1f);
+        colors.pressedColor = hasCopiedStyle
+            ? new Color(0.92f, 0.92f, 0.92f, 1f)
+            : new Color(0.72f, 0.72f, 0.72f, 1f);
+        colors.selectedColor = colors.highlightedColor;
+        colors.disabledColor = new Color(0.72f, 0.72f, 0.72f, 1f);
+        pasteButton.colors = colors;
+
+        Image pasteImage = pasteButton.GetComponent<Image>();
+        if (pasteImage != null)
+        {
+            pasteImage.color = hasCopiedStyle
+                ? pasteButtonEnabledColor
+                : new Color(0.25f, 0.25f, 0.25f, 0.9f);
+        }
+
+        TextMeshProUGUI pasteLabel = pasteButton.GetComponentInChildren<TextMeshProUGUI>(true);
+        if (pasteLabel != null)
+        {
+            pasteLabel.color = hasCopiedStyle
+                ? Color.white
+                : new Color(0.78f, 0.78f, 0.78f, 1f);
+        }
+    }
+
+    private static void EnsureNoColorOverlay(RectTransform parent)
+    {
+        if (parent == null)
+        {
+            return;
+        }
+
+        Transform existing = parent.Find("NoColorSlash");
+        if (existing != null)
+        {
+            existing.gameObject.SetActive(true);
+            return;
+        }
+
+        GameObject slash = new("NoColorSlash", typeof(RectTransform), typeof(Image));
+        RectTransform slashRt = (RectTransform)slash.transform;
+        slashRt.SetParent(parent, false);
+        slashRt.anchorMin = new Vector2(0.5f, 0.5f);
+        slashRt.anchorMax = new Vector2(0.5f, 0.5f);
+        slashRt.pivot = new Vector2(0.5f, 0.5f);
+        slashRt.sizeDelta = new Vector2(4f, StyleColorPreviewSize + 6f);
+        slashRt.localEulerAngles = new Vector3(0f, 0f, -45f);
+
+        Image slashImage = slash.GetComponent<Image>();
+        slashImage.type = Image.Type.Simple;
+        slashImage.color = new Color(0.9f, 0.1f, 0.1f, 1f);
+        slashImage.raycastTarget = false;
+    }
+
+    private static void RemoveNoColorOverlay(RectTransform parent)
+    {
+        if (parent == null)
+        {
+            return;
+        }
+
+        Transform slash = parent.Find("NoColorSlash");
+        if (slash != null)
+        {
+            UnityEngine.Object.Destroy(slash.gameObject);
         }
     }
 
@@ -654,10 +956,11 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
             PickerTarget.Background,
             activeController.BackgroundMode,
             activeController.BackgroundColorCount,
-            activeController.GetBackgroundColorAt);
+            activeController.GetBackgroundColorAt,
+            true);
     }
 
-    private void OpenSwatchPicker(PickerTarget target, int initialIndex, int colorCount, Func<int, Color> provider)
+    private void OpenSwatchPicker(PickerTarget target, int initialIndex, int colorCount, Func<int, Color> provider, bool includeNoColorOption = false)
     {
         if (swatchColorPicker != null || activeController == null)
         {
@@ -682,7 +985,8 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
             provider,
             HandleSwatchPreview,
             AcceptSwatchSelection,
-            CancelSwatchSelection);
+            CancelSwatchSelection,
+            includeNoColorOption);
     }
 
     private void HandleSwatchPreview(int index)
