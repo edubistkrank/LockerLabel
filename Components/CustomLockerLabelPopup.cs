@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Reflection;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -38,6 +40,9 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
     private const float StyleButtonsGap = 6f;
     private const float StyleButtonSize = 52f;
     private const float StyleColorPreviewSize = 32f;
+    private const float CopyPasteIconSize = 26f;
+    private const string ExternalCopyPngPath = @"D:\Z_REPO\SubCraftica\SubCraftica\Assets\copy.png";
+    private const string ExternalPastePngPath = @"D:\Z_REPO\SubCraftica\SubCraftica\Assets\paste.png";
 
     private const int SwatchPickerColumns = 8;
 
@@ -54,7 +59,12 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
     private Image backgroundColorPreview;
     private Image textColorPreview;
     private Button pasteButton;
+    private Image pasteButtonIcon;
     private Color pasteButtonEnabledColor;
+
+    private static Sprite copyStyleSprite;
+    private static Sprite pasteStyleSprite;
+    private static bool copyPasteSpritesLoaded;
 
     private struct CopiedStyle
     {
@@ -399,7 +409,7 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
         GameObject pasteButtonGO = CreateSquareStyleButton(template, styleRowRightRt, "PasteStyleButton");
         HookButton(pasteButtonGO, OnPasteStyleClicked);
-        SetVectorCopyPasteIcon(pasteButtonGO, false);
+        pasteButtonIcon = SetPngCopyPasteIcon(pasteButtonGO, false);
         pasteButton = pasteButtonGO.GetComponent<Button>();
         if (pasteButton != null)
         {
@@ -410,7 +420,7 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
         GameObject copyButtonGO = CreateSquareStyleButton(template, styleRowRightRt, "CopyStyleButton");
         HookButton(copyButtonGO, OnCopyStyleClicked);
-        SetVectorCopyPasteIcon(copyButtonGO, true);
+        SetPngCopyPasteIcon(copyButtonGO, true);
 
         UpdateCopyPasteButtons();
     }
@@ -502,11 +512,11 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         }
     }
 
-    private static void SetVectorCopyPasteIcon(GameObject buttonGO, bool isCopy)
+    private static Image SetPngCopyPasteIcon(GameObject buttonGO, bool isCopy)
     {
         if (buttonGO == null)
         {
-            return;
+            return null;
         }
 
         TextMeshProUGUI label = buttonGO.GetComponentInChildren<TextMeshProUGUI>(true);
@@ -527,80 +537,165 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
             UnityEngine.Object.Destroy(oldVectorIcon.gameObject);
         }
 
-        GameObject root = new("VectorIcon", typeof(RectTransform));
+        GameObject root = new("Icon", typeof(RectTransform), typeof(Image));
         RectTransform rootRt = (RectTransform)root.transform;
         rootRt.SetParent(buttonGO.transform, false);
         rootRt.anchorMin = new Vector2(0.5f, 0.5f);
         rootRt.anchorMax = new Vector2(0.5f, 0.5f);
         rootRt.pivot = new Vector2(0.5f, 0.5f);
-        rootRt.sizeDelta = new Vector2(34f, 34f);
+        rootRt.sizeDelta = new Vector2(CopyPasteIconSize, CopyPasteIconSize);
 
-        Color iconColor = Color.white;
-        if (isCopy)
+        Image icon = root.GetComponent<Image>();
+        icon.raycastTarget = false;
+        icon.preserveAspect = true;
+        icon.color = Color.white;
+
+        Sprite sprite = GetCopyPasteSprite(isCopy);
+        if (sprite != null)
         {
-            DrawCopyIcon(rootRt, iconColor);
+            icon.sprite = sprite;
+            return icon;
         }
-        else
+
+        if (label != null)
         {
-            DrawPasteIcon(rootRt, iconColor);
+            label.text = isCopy ? "C" : "P";
+            label.alignment = TextAlignmentOptions.Center;
         }
+
+        UnityEngine.Object.Destroy(root);
+        return null;
     }
 
-    private static void DrawCopyIcon(RectTransform parent, Color color)
+    private static Sprite GetCopyPasteSprite(bool isCopy)
     {
-        CreateVectorFrame(parent, "BackSheet", new Vector2(14f, 16f), new Vector2(3f, 3f), 2f, color);
-        CreateVectorFrame(parent, "FrontSheet", new Vector2(14f, 16f), new Vector2(-3f, -3f), 2f, color);
+        EnsureCopyPasteSpritesLoaded();
+        return isCopy ? copyStyleSprite : pasteStyleSprite;
     }
 
-    private static void DrawPasteIcon(RectTransform parent, Color color)
+    private static void EnsureCopyPasteSpritesLoaded()
     {
-        CreateVectorFrame(parent, "BucketBody", new Vector2(14f, 16f), new Vector2(0f, 4f), 2f, color);
-        CreateVectorRect(parent, "BucketHandle", new Vector2(8f, 2f), new Vector2(0f, 14f), color);
-        CreateVectorRect(parent, "Neck", new Vector2(3f, 8f), new Vector2(0f, -8f), color);
-        CreateVectorLine(parent, "TipL", new Vector2(-1f, -13f), 5f, 2.5f, -55f, color);
-        CreateVectorLine(parent, "TipR", new Vector2(1f, -13f), 5f, 2.5f, 55f, color);
-        CreateVectorRect(parent, "FlowBase", new Vector2(24f, 2.8f), new Vector2(0f, -16f), color);
+        if (copyPasteSpritesLoaded)
+        {
+            return;
+        }
+
+        copyPasteSpritesLoaded = true;
+
+        copyStyleSprite = TryLoadSprite(ExternalCopyPngPath);
+        pasteStyleSprite = TryLoadSprite(ExternalPastePngPath);
+        if (copyStyleSprite != null && pasteStyleSprite != null)
+        {
+            return;
+        }
+
+        string assemblyDir = Path.GetDirectoryName(typeof(CustomLockerLabelPopup).Assembly.Location);
+        if (string.IsNullOrWhiteSpace(assemblyDir))
+        {
+            return;
+        }
+
+        string[] roots =
+        {
+            assemblyDir,
+            Path.Combine(assemblyDir, "Assets"),
+            Path.Combine(assemblyDir, "assets"),
+            Path.Combine(assemblyDir, "Icons"),
+            Path.Combine(assemblyDir, "icons")
+        };
+
+        string[] copyNames = { "copy.png", "copy_icon.png", "icon_copy.png" };
+        string[] pasteNames = { "paste.png", "paste_icon.png", "icon_paste.png" };
+
+        copyStyleSprite ??= TryLoadFirstSprite(roots, copyNames);
+        pasteStyleSprite ??= TryLoadFirstSprite(roots, pasteNames);
     }
 
-    private static void CreateVectorFrame(RectTransform parent, string name, Vector2 size, Vector2 pos, float thickness, Color color)
+    private static Sprite TryLoadFirstSprite(string[] roots, string[] names)
     {
-        CreateVectorRect(parent, name + "Top", new Vector2(size.x, thickness), pos + new Vector2(0f, (size.y * 0.5f) - (thickness * 0.5f)), color);
-        CreateVectorRect(parent, name + "Bottom", new Vector2(size.x, thickness), pos + new Vector2(0f, -(size.y * 0.5f) + (thickness * 0.5f)), color);
-        CreateVectorRect(parent, name + "Left", new Vector2(thickness, size.y), pos + new Vector2(-(size.x * 0.5f) + (thickness * 0.5f), 0f), color);
-        CreateVectorRect(parent, name + "Right", new Vector2(thickness, size.y), pos + new Vector2((size.x * 0.5f) - (thickness * 0.5f), 0f), color);
+        for (int i = 0; i < roots.Length; i++)
+        {
+            for (int j = 0; j < names.Length; j++)
+            {
+                string path = Path.Combine(roots[i], names[j]);
+                Sprite sprite = TryLoadSprite(path);
+                if (sprite != null)
+                {
+                    return sprite;
+                }
+            }
+        }
+
+        return null;
     }
 
-    private static void CreateVectorRect(RectTransform parent, string name, Vector2 size, Vector2 pos, Color color)
+    private static Sprite TryLoadSprite(string path)
     {
-        GameObject go = new(name, typeof(RectTransform), typeof(Image));
-        RectTransform rt = (RectTransform)go.transform;
-        rt.SetParent(parent, false);
-        rt.anchorMin = new Vector2(0.5f, 0.5f);
-        rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = size;
-        rt.anchoredPosition = pos;
+        if (!File.Exists(path))
+        {
+            return null;
+        }
 
-        Image img = go.GetComponent<Image>();
-        img.color = color;
-        img.raycastTarget = false;
+        byte[] bytes;
+        try
+        {
+            bytes = File.ReadAllBytes(path);
+        }
+        catch
+        {
+            return null;
+        }
+
+        if (bytes == null || bytes.Length == 0)
+        {
+            return null;
+        }
+
+        Texture2D texture = new(2, 2, TextureFormat.ARGB32, false);
+        if (!TryLoadPngIntoTexture(texture, bytes))
+        {
+            UnityEngine.Object.Destroy(texture);
+            return null;
+        }
+
+        texture.name = Path.GetFileNameWithoutExtension(path);
+        texture.wrapMode = TextureWrapMode.Clamp;
+        texture.filterMode = FilterMode.Bilinear;
+
+        return Sprite.Create(
+            texture,
+            new Rect(0f, 0f, texture.width, texture.height),
+            new Vector2(0.5f, 0.5f),
+            100f);
     }
 
-    private static void CreateVectorLine(RectTransform parent, string name, Vector2 pos, float length, float thickness, float rotationZ, Color color)
+    private static bool TryLoadPngIntoTexture(Texture2D texture, byte[] bytes)
     {
-        GameObject go = new(name, typeof(RectTransform), typeof(Image));
-        RectTransform rt = (RectTransform)go.transform;
-        rt.SetParent(parent, false);
-        rt.anchorMin = new Vector2(0.5f, 0.5f);
-        rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.sizeDelta = new Vector2(length, thickness);
-        rt.anchoredPosition = pos;
-        rt.localEulerAngles = new Vector3(0f, 0f, rotationZ);
+        if (texture == null || bytes == null || bytes.Length == 0)
+        {
+            return false;
+        }
 
-        Image img = go.GetComponent<Image>();
-        img.color = color;
-        img.raycastTarget = false;
+        Type imageConversionType = Type.GetType("UnityEngine.ImageConversion, UnityEngine.ImageConversionModule");
+        if (imageConversionType == null)
+        {
+            return false;
+        }
+
+        MethodInfo loadImageMethod = imageConversionType.GetMethod(
+            "LoadImage",
+            BindingFlags.Public | BindingFlags.Static,
+            null,
+            new[] { typeof(Texture2D), typeof(byte[]), typeof(bool) },
+            null);
+
+        if (loadImageMethod == null)
+        {
+            return false;
+        }
+
+        object result = loadImageMethod.Invoke(null, new object[] { texture, bytes, false });
+        return result is bool loaded && loaded;
     }
 
     private static Image GetOrCreateColorPreview(GameObject buttonGO, string name)
@@ -887,6 +982,13 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
             pasteImage.color = hasCopiedStyle
                 ? pasteButtonEnabledColor
                 : new Color(0.25f, 0.25f, 0.25f, 0.9f);
+        }
+
+        if (pasteButtonIcon != null)
+        {
+            pasteButtonIcon.color = hasCopiedStyle
+                ? Color.white
+                : new Color(0.72f, 0.72f, 0.72f, 1f);
         }
 
         TextMeshProUGUI pasteLabel = pasteButton.GetComponentInChildren<TextMeshProUGUI>(true);

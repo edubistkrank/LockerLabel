@@ -14,6 +14,9 @@ internal sealed class SwatchColorPicker : MonoBehaviour
     private const float CellSpacing = 4f;
     private const float OkButtonWidth = 90f;
     private const float OkButtonHeight = 30f;
+    private const float PanelCornerRadius = 8f;
+    private const float ButtonCornerRadius = 6f;
+    private const float BorderThickness = 2f;
 
     private Action<int> onPreview;
     private Action<int> onAccept;
@@ -23,6 +26,8 @@ internal sealed class SwatchColorPicker : MonoBehaviour
 
     private RectTransform swatchGridRoot;
     private GameObject noColorRing;
+    private Sprite panelSprite;
+    private Sprite okButtonSprite;
     private int selectedIndex;
     private int originalIndex;
     private int colorCount;
@@ -119,8 +124,16 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         panelRt.anchoredPosition = Vector2.zero;
 
         Image panelImage = panel.GetComponent<Image>();
-        panelImage.type = Image.Type.Sliced;
-        panelImage.color = new Color(0.12f, 0.12f, 0.12f, 0.96f);
+        panelSprite = CreateRoundedSprite(
+            Mathf.CeilToInt(panelWidth),
+            Mathf.CeilToInt(panelHeight),
+            PanelCornerRadius,
+            BorderThickness,
+            new Color(0.12f, 0.12f, 0.12f, 0.96f),
+            Color.white);
+        panelImage.sprite = panelSprite;
+        panelImage.type = Image.Type.Simple;
+        panelImage.color = Color.white;
         panelImage.raycastTarget = true;
 
         GameObject gridGO = new("SwatchGrid", typeof(RectTransform), typeof(GridLayoutGroup));
@@ -171,8 +184,16 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         rt.localScale = Vector3.one;
 
         Image bg = go.GetComponent<Image>();
-        bg.type = Image.Type.Sliced;
-        bg.color = new Color(0.35f, 0.35f, 0.35f, 1f);
+        okButtonSprite = CreateRoundedSprite(
+            Mathf.CeilToInt(OkButtonWidth),
+            Mathf.CeilToInt(OkButtonHeight),
+            ButtonCornerRadius,
+            BorderThickness,
+            new Color(0.35f, 0.35f, 0.35f, 1f),
+            Color.white);
+        bg.sprite = okButtonSprite;
+        bg.type = Image.Type.Simple;
+        bg.color = Color.white;
 
         GameObject textGO = new("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
         RectTransform textRt = (RectTransform)textGO.transform;
@@ -342,5 +363,89 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         closing = true;
         onAccept?.Invoke(selectedIndex);
         Destroy(gameObject);
+    }
+
+    private void OnDestroy()
+    {
+        DestroyGeneratedSprite(ref panelSprite);
+        DestroyGeneratedSprite(ref okButtonSprite);
+    }
+
+    private static void DestroyGeneratedSprite(ref Sprite sprite)
+    {
+        if (sprite == null)
+        {
+            return;
+        }
+
+        Texture2D texture = sprite.texture;
+        UnityEngine.Object.Destroy(sprite);
+        if (texture != null)
+        {
+            UnityEngine.Object.Destroy(texture);
+        }
+
+        sprite = null;
+    }
+
+    private static Sprite CreateRoundedSprite(int width, int height, float radius, float borderThickness, Color fillColor, Color borderColor)
+    {
+        int w = Mathf.Max(4, width);
+        int h = Mathf.Max(4, height);
+        float r = Mathf.Clamp(radius, 1f, Mathf.Min(w, h) * 0.5f);
+        float border = Mathf.Clamp(borderThickness, 1f, r);
+
+        Texture2D texture = new Texture2D(w, h, TextureFormat.ARGB32, false)
+        {
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+
+        Color32[] pixels = new Color32[w * h];
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                bool insideOuter = IsInsideRoundedRect(x + 0.5f, y + 0.5f, w, h, r);
+                if (!insideOuter)
+                {
+                    pixels[(y * w) + x] = new Color(0f, 0f, 0f, 0f);
+                    continue;
+                }
+
+                bool insideInner = IsInsideRoundedRect(x + 0.5f, y + 0.5f, w, h, Mathf.Max(1f, r - border), border);
+                pixels[(y * w) + x] = insideInner ? fillColor : borderColor;
+            }
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
+
+        return Sprite.Create(texture, new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f), 100f);
+    }
+
+    private static bool IsInsideRoundedRect(float x, float y, float width, float height, float radius, float inset = 0f)
+    {
+        float left = inset;
+        float right = width - inset;
+        float bottom = inset;
+        float top = height - inset;
+        float r = Mathf.Max(0f, radius - inset);
+
+        if (x < left || x > right || y < bottom || y > top)
+        {
+            return false;
+        }
+
+        if ((x >= left + r && x <= right - r) || (y >= bottom + r && y <= top - r))
+        {
+            return true;
+        }
+
+        float cx = x < left + r ? left + r : right - r;
+        float cy = y < bottom + r ? bottom + r : top - r;
+        float dx = x - cx;
+        float dy = y - cy;
+        return (dx * dx) + (dy * dy) <= (r * r);
     }
 }
