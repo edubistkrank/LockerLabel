@@ -19,6 +19,10 @@ public sealed class Plugin : BaseUnityPlugin
         Log = Logger;
         harmony = new Harmony(PluginInfo.Guid);
         PatchClass(typeof(StorageContainerPatch));
+        PatchClass(typeof(SaveLoadManagerSavePatch));
+        PatchClass(typeof(SaveLoadManagerDeepSavePatch));
+        PatchClass(typeof(IngameMenuSavePatch));
+        PatchClass(typeof(SaveLoadManagerLoadPatch));
 
         Log.LogInfo($"{PluginInfo.Name} {PluginInfo.Version} loaded.");
     }

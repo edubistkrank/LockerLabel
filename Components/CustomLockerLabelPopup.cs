@@ -1758,7 +1758,16 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         }
 
         string finalText = inputField != null ? inputField.text : string.Empty;
-        onSubmit?.Invoke(finalText);
+
+        if (activeController != null)
+        {
+            activeController.SetCustomLabel(finalText);
+        }
+        else
+        {
+            onSubmit?.Invoke(finalText);
+        }
+
         Close(true);
     }
 

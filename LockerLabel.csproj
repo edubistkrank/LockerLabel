@@ -87,6 +87,10 @@
       <HintPath>$(ManagedDir)\UnityEngine.TextRenderingModule.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="UnityEngine.JSONSerializeModule">
+      <HintPath>$(ManagedDir)\UnityEngine.JSONSerializeModule.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="UnityEngine.InputLegacyModule">
       <HintPath>$(ManagedDir)\UnityEngine.InputLegacyModule.dll</HintPath>
       <Private>False</Private>
@@ -107,6 +111,7 @@
   <ItemGroup>
     <Compile Include="Components\CustomLockerLabelPopup.cs" />
     <Compile Include="Components\LockerLabelController.cs" />
+    <Compile Include="Components\LockerLabelStateStore.cs" />
     <Compile Include="Components\SwatchColorPicker.cs" />
     <Compile Include="Components\UiSpriteFactory.cs" />
     <Compile Include="Patches\StorageContainerPatch.cs" />

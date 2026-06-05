@@ -1,6 +1,7 @@
 using System;
 using HarmonyLib;
 using LockerLabel.Components;
+using UnityEngine;
 
 namespace LockerLabel.Patches;
 
@@ -108,5 +109,52 @@ internal static class StorageContainerPatch
         }
 
         return CraftData.GetTechType(storageContainer.gameObject) == TechType.Locker;
+    }
+}
+
+[HarmonyPatch(typeof(SaveLoadManager), nameof(SaveLoadManager.SaveToTemporaryStorageAsync), new Type[] { typeof(Texture2D) })]
+internal static class SaveLoadManagerSavePatch
+{
+    [HarmonyPostfix]
+    private static void Postfix()
+    {
+        LockerLabelStateStore.CommitPendingToSlot();
+    }
+}
+
+[HarmonyPatch(typeof(SaveLoadManager), nameof(SaveLoadManager.SaveToDeepStorageAsync), new Type[0])]
+internal static class SaveLoadManagerDeepSavePatch
+{
+    [HarmonyPostfix]
+    private static void Postfix()
+    {
+        LockerLabelStateStore.CommitPendingToSlot();
+    }
+}
+
+[HarmonyPatch(typeof(IngameMenu), nameof(IngameMenu.SaveGame))]
+internal static class IngameMenuSavePatch
+{
+    [HarmonyPostfix]
+    private static void Postfix()
+    {
+        LockerLabelStateStore.CommitPendingToSlot();
+    }
+}
+
+[HarmonyPatch(typeof(SaveLoadManager), nameof(SaveLoadManager.LoadAsync), new Type[0])]
+internal static class SaveLoadManagerLoadPatch
+{
+    [HarmonyPrefix]
+    private static void Prefix()
+    {
+        LockerLabelStateStore.ResetForReload();
+    }
+
+    [HarmonyPostfix]
+    private static void Postfix()
+    {
+        LockerLabelStateStore.ResetForReload();
+        LockerLabelStateStore.EnsureLoaded();
     }
 }
