@@ -69,6 +69,8 @@ internal sealed class LockerLabelController : MonoBehaviour
     private string customLabel = string.Empty;
 
     private int borderMode;
+    private int borderPatternMode;
+    private int textStyleMode;
     private int backgroundMode = -1;
     private int textColorMode;
 
@@ -85,9 +87,12 @@ internal sealed class LockerLabelController : MonoBehaviour
     private Image borderLeft;
     private Image borderRight;
     private Outline borderOutline;
+    private Sprite generatedBorderSprite;
     private Renderer[] labelRenderers = Array.Empty<Renderer>();
 
     internal int BorderMode => borderMode;
+    internal int BorderPatternMode => borderPatternMode;
+    internal int TextStyleMode => textStyleMode;
     internal int BackgroundMode => backgroundMode;
     internal int TextColorMode => textColorMode;
     internal Color CurrentTextColor => TextPalette[Mathf.Clamp(textColorMode, 0, TextPalette.Length - 1)];
@@ -158,6 +163,42 @@ internal sealed class LockerLabelController : MonoBehaviour
         }
 
         borderMode = normalized;
+        ApplyVisualStyle();
+    }
+
+    internal void CycleBorderPatternMode()
+    {
+        borderPatternMode = (borderPatternMode + 1) % 4;
+        ApplyVisualStyle();
+    }
+
+    internal void SetBorderPatternMode(int index)
+    {
+        int normalized = index % 4;
+        if (normalized < 0)
+        {
+            normalized += 4;
+        }
+
+        borderPatternMode = normalized;
+        ApplyVisualStyle();
+    }
+
+    internal void CycleTextStyleMode()
+    {
+        textStyleMode = (textStyleMode + 1) % 4;
+        ApplyVisualStyle();
+    }
+
+    internal void SetTextStyleMode(int index)
+    {
+        int normalized = index % 4;
+        if (normalized < 0)
+        {
+            normalized += 4;
+        }
+
+        textStyleMode = normalized;
         ApplyVisualStyle();
     }
 
@@ -247,6 +288,11 @@ internal sealed class LockerLabelController : MonoBehaviour
             borderBottom = existing.Find("Panel/Border/Bottom")?.GetComponent<Image>();
             borderLeft = existing.Find("Panel/Border/Left")?.GetComponent<Image>();
             borderRight = existing.Find("Panel/Border/Right")?.GetComponent<Image>();
+            if (borderRect != null && borderImage == null)
+            {
+                borderImage = borderRect.gameObject.AddComponent<Image>();
+                borderImage.raycastTarget = false;
+            }
             borderOutline = borderImage != null ? borderImage.GetComponent<Outline>() : null;
             CacheRenderers(existing.gameObject);
             return;
@@ -294,6 +340,8 @@ internal sealed class LockerLabelController : MonoBehaviour
         borderRect.anchorMax = new Vector2(0.5f, 0.5f);
         borderRect.pivot = new Vector2(0.5f, 0.5f);
         borderRect.sizeDelta = new Vector2(180f, 34f);
+        borderImage = border.AddComponent<Image>();
+        borderImage.raycastTarget = false;
 
         borderTop = CreateBorderSegment(borderRect, "Top");
         borderBottom = CreateBorderSegment(borderRect, "Bottom");
@@ -417,6 +465,13 @@ internal sealed class LockerLabelController : MonoBehaviour
 
         Color textColor = CurrentTextColor;
         worldLabel.color = textColor;
+        worldLabel.fontStyle = textStyleMode switch
+        {
+            1 => FontStyles.Bold,
+            2 => FontStyles.Italic,
+            3 => FontStyles.Underline,
+            _ => FontStyles.Normal
+        };
 
         UpdatePanelSizeFromText();
 
@@ -436,56 +491,25 @@ internal sealed class LockerLabelController : MonoBehaviour
         };
 
         bool showBorder = thickness > 0f;
-        if (borderRect != null)
-        {
-            if (borderTop != null)
-            {
-                borderTop.enabled = showBorder;
-                borderTop.color = textColor;
-                borderTop.rectTransform.anchorMin = new Vector2(0f, 1f);
-                borderTop.rectTransform.anchorMax = new Vector2(1f, 1f);
-                borderTop.rectTransform.pivot = new Vector2(0.5f, 1f);
-                borderTop.rectTransform.anchoredPosition = Vector2.zero;
-                borderTop.rectTransform.sizeDelta = new Vector2(0f, thickness);
-            }
+        bool useSegmentBorder = borderPatternMode == 0;
 
-            if (borderBottom != null)
-            {
-                borderBottom.enabled = showBorder;
-                borderBottom.color = textColor;
-                borderBottom.rectTransform.anchorMin = new Vector2(0f, 0f);
-                borderBottom.rectTransform.anchorMax = new Vector2(1f, 0f);
-                borderBottom.rectTransform.pivot = new Vector2(0.5f, 0f);
-                borderBottom.rectTransform.anchoredPosition = Vector2.zero;
-                borderBottom.rectTransform.sizeDelta = new Vector2(0f, thickness);
-            }
-
-            if (borderLeft != null)
-            {
-                borderLeft.enabled = showBorder;
-                borderLeft.color = textColor;
-                borderLeft.rectTransform.anchorMin = new Vector2(0f, 0f);
-                borderLeft.rectTransform.anchorMax = new Vector2(0f, 1f);
-                borderLeft.rectTransform.pivot = new Vector2(0f, 0.5f);
-                borderLeft.rectTransform.anchoredPosition = Vector2.zero;
-                borderLeft.rectTransform.sizeDelta = new Vector2(thickness, 0f);
-            }
-
-            if (borderRight != null)
-            {
-                borderRight.enabled = showBorder;
-                borderRight.color = textColor;
-                borderRight.rectTransform.anchorMin = new Vector2(1f, 0f);
-                borderRight.rectTransform.anchorMax = new Vector2(1f, 1f);
-                borderRight.rectTransform.pivot = new Vector2(1f, 0.5f);
-                borderRight.rectTransform.anchoredPosition = Vector2.zero;
-                borderRight.rectTransform.sizeDelta = new Vector2(thickness, 0f);
-            }
-        }
+        ConfigureSegment(borderTop, showBorder && useSegmentBorder, textColor, new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, thickness));
+        ConfigureSegment(borderBottom, showBorder && useSegmentBorder, textColor, new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(0.5f, 0f), new Vector2(0f, thickness));
+        ConfigureSegment(borderLeft, showBorder && useSegmentBorder, textColor, new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f), new Vector2(thickness, 0f));
+        ConfigureSegment(borderRight, showBorder && useSegmentBorder, textColor, new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(1f, 0.5f), new Vector2(thickness, 0f));
 
         if (borderImage != null)
         {
-            borderImage.enabled = false;
+            borderImage.enabled = showBorder && !useSegmentBorder;
+            borderImage.color = textColor;
+            borderImage.sprite = borderImage.enabled
+                ? BuildBorderSprite(
+                    Mathf.CeilToInt(borderRect != null ? borderRect.sizeDelta.x : 180f),
+                    Mathf.CeilToInt(borderRect != null ? borderRect.sizeDelta.y : 34f),
+                    thickness,
+                    borderPatternMode)
+                : null;
+            borderImage.type = Image.Type.Simple;
         }
 
         if (borderOutline != null)
@@ -512,29 +536,157 @@ internal sealed class LockerLabelController : MonoBehaviour
         }
 
         bool showBorder = isVisible && borderMode > 0;
+        bool useSegmentBorder = borderPatternMode == 0;
         if (borderTop != null)
         {
-            borderTop.enabled = showBorder;
+            borderTop.enabled = showBorder && useSegmentBorder;
         }
 
         if (borderBottom != null)
         {
-            borderBottom.enabled = showBorder;
+            borderBottom.enabled = showBorder && useSegmentBorder;
         }
 
         if (borderLeft != null)
         {
-            borderLeft.enabled = showBorder;
+            borderLeft.enabled = showBorder && useSegmentBorder;
         }
 
         if (borderRight != null)
         {
-            borderRight.enabled = showBorder;
+            borderRight.enabled = showBorder && useSegmentBorder;
         }
 
         if (borderImage != null)
         {
-            borderImage.enabled = false;
+            borderImage.enabled = showBorder && !useSegmentBorder;
+        }
+    }
+
+    private static void ConfigureSegment(Image segment, bool enabled, Color color, Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot, Vector2 sizeDelta)
+    {
+        if (segment == null)
+        {
+            return;
+        }
+
+        segment.enabled = enabled;
+        segment.color = color;
+        RectTransform rt = segment.rectTransform;
+        rt.anchorMin = anchorMin;
+        rt.anchorMax = anchorMax;
+        rt.pivot = pivot;
+        rt.anchoredPosition = Vector2.zero;
+        rt.sizeDelta = sizeDelta;
+    }
+
+    private Sprite BuildBorderSprite(int width, int height, float thickness, int patternMode)
+    {
+        const int scale = 12;
+        int w = Mathf.Max(8, width) * scale;
+        int h = Mathf.Max(8, height) * scale;
+        int t = Mathf.Max(1, Mathf.RoundToInt(thickness * scale));
+
+        if (generatedBorderSprite != null)
+        {
+            Texture2D previous = generatedBorderSprite.texture;
+            Destroy(generatedBorderSprite);
+            if (previous != null)
+            {
+                Destroy(previous);
+            }
+        }
+
+        Texture2D texture = new Texture2D(w, h, TextureFormat.ARGB32, false)
+        {
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+
+        Color32[] pixels = new Color32[w * h];
+
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                bool edgePixel = x < t || x >= w - t || y < t || y >= h - t;
+                if (!edgePixel)
+                {
+                    continue;
+                }
+
+                bool draw = patternMode switch
+                {
+                    0 => true,
+                    1 => IsDashedPixel(x, y, w, h, t, t * 6, t * 4),
+                    2 => IsDashedPixel(x, y, w, h, t, t * 2, t * 2),
+                    _ => IsCornerArrow(x, y, w, h, t)
+                };
+
+                if (draw)
+                {
+                    pixels[(y * w) + x] = Color.white;
+                }
+            }
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
+        generatedBorderSprite = Sprite.Create(texture, new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f), 100f * scale);
+        return generatedBorderSprite;
+    }
+
+    private static bool IsDashedPixel(int x, int y, int w, int h, int t, int dashLen, int gapLen)
+    {
+        int period = Mathf.Max(1, dashLen + gapLen);
+
+        if (y >= h - t || y < t)
+        {
+            return ShouldDrawDash(x, w, dashLen, period);
+        }
+
+        return ShouldDrawDash(y, h, dashLen, period);
+    }
+
+    private static bool ShouldDrawDash(int pos, int length, int dashLen, int period)
+    {
+        if (pos < dashLen || (length - 1 - pos) < dashLen)
+        {
+            return true;
+        }
+
+        return (pos % period) < dashLen;
+    }
+
+    private static bool IsCornerArrow(int x, int y, int w, int h, int t)
+    {
+        int arm = Mathf.Max(t * 3, Mathf.Min(w, h) / 7);
+
+        bool topBand = y >= h - t;
+        bool bottomBand = y < t;
+        bool leftBand = x < t;
+        bool rightBand = x >= w - t;
+
+        bool topLeft = (leftBand && y >= h - arm) || (topBand && x < arm);
+        bool topRight = (rightBand && y >= h - arm) || (topBand && x >= w - arm);
+        bool bottomLeft = (leftBand && y < arm) || (bottomBand && x < arm);
+        bool bottomRight = (rightBand && y < arm) || (bottomBand && x >= w - arm);
+
+        return topLeft || topRight || bottomLeft || bottomRight;
+    }
+
+    private void OnDestroy()
+    {
+        if (generatedBorderSprite != null)
+        {
+            Texture2D previous = generatedBorderSprite.texture;
+            Destroy(generatedBorderSprite);
+            if (previous != null)
+            {
+                Destroy(previous);
+            }
+
+            generatedBorderSprite = null;
         }
     }
 

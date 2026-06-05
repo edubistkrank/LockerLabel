@@ -12,7 +12,7 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 {
     // --- Popup sizing ---
     private const float PopupWidth = 545f;
-    private const float PopupHeight = 390f;
+    private const float PopupHeight = 290f;
 
     // --- Main content layout ---
     private const float ContentInset = 12f;
@@ -40,6 +40,7 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
     private const float StyleButtonsGap = 6f;
     private const float StyleButtonSize = 52f;
     private const float StyleColorPreviewSize = 32f;
+    private const float BorderPreviewLineLength = 26f;
     private const float CopyPasteIconSize = 26f;
     private const string ExternalCopyPngPath = @"D:\Z_REPO\SubCraftica\SubCraftica\Assets\copy.png";
     private const string ExternalPastePngPath = @"D:\Z_REPO\SubCraftica\SubCraftica\Assets\paste.png";
@@ -56,6 +57,9 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
     private bool closing;
 
     private TextMeshProUGUI borderModeText;
+    private TextMeshProUGUI textStyleModeText;
+    private Image borderModeIcon;
+    private Image borderPatternIcon;
     private Image backgroundColorPreview;
     private Image textColorPreview;
     private Button pasteButton;
@@ -64,11 +68,15 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
     private static Sprite copyStyleSprite;
     private static Sprite pasteStyleSprite;
+    private static Sprite stylePreviewRoundedSprite;
+    private static Sprite stylePreviewBorderSprite;
     private static bool copyPasteSpritesLoaded;
 
     private struct CopiedStyle
     {
         internal int BorderMode;
+        internal int BorderPatternMode;
+        internal int TextStyleMode;
         internal int BackgroundMode;
         internal int TextColorMode;
     }
@@ -360,8 +368,8 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         styleRowButtonsRt.SetParent(styleRowRt, false);
 
         LayoutElement styleButtonsLayout = styleRowButtons.GetComponent<LayoutElement>();
-        styleButtonsLayout.preferredWidth = (StyleButtonSize * 3f) + (StyleButtonsGap * 2f);
-        styleButtonsLayout.minWidth = (StyleButtonSize * 3f) + (StyleButtonsGap * 2f);
+        styleButtonsLayout.preferredWidth = (StyleButtonSize * 5f) + (StyleButtonsGap * 4f);
+        styleButtonsLayout.minWidth = (StyleButtonSize * 5f) + (StyleButtonsGap * 4f);
         styleButtonsLayout.preferredHeight = StyleButtonSize;
         styleButtonsLayout.minHeight = StyleButtonSize;
 
@@ -384,8 +392,20 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
         GameObject borderButton = CreateSquareStyleButton(template, styleRowButtonsRt, "BorderModeButton");
         HookButton(borderButton, OnBorderModeClicked);
-        borderModeText = GetOrCreateButtonText(borderButton, "0");
-        borderModeText.alignment = TextAlignmentOptions.Center;
+        borderModeText = GetOrCreateButtonText(borderButton, string.Empty);
+        borderModeText.text = string.Empty;
+        borderModeIcon = GetOrCreateLineIcon(borderButton, "BorderModeIcon");
+
+        GameObject borderPatternButton = CreateSquareStyleButton(template, styleRowButtonsRt, "BorderPatternButton");
+        HookButton(borderPatternButton, OnBorderPatternModeClicked);
+        TextMeshProUGUI borderPatternLabel = GetOrCreateButtonText(borderPatternButton, string.Empty);
+        borderPatternLabel.text = string.Empty;
+        borderPatternIcon = GetOrCreateLineIcon(borderPatternButton, "BorderPatternIcon");
+
+        GameObject textStyleButton = CreateSquareStyleButton(template, styleRowButtonsRt, "TextStyleButton");
+        HookButton(textStyleButton, OnTextStyleModeClicked);
+        textStyleModeText = GetOrCreateButtonText(textStyleButton, "A");
+        textStyleModeText.alignment = TextAlignmentOptions.Center;
 
         GameObject styleRowRight = new("StyleRowRight", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
         RectTransform styleRowRightRt = (RectTransform)styleRowRight.transform;
@@ -725,7 +745,293 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
             label.text = string.Empty;
         }
 
+        EnsureStylePreviewRoundedSprite();
+        if (stylePreviewRoundedSprite != null)
+        {
+            preview.sprite = stylePreviewRoundedSprite;
+            preview.type = Image.Type.Simple;
+            preview.color = Color.white;
+        }
+
+        EnsureStylePreviewBorderSprite();
+        if (stylePreviewBorderSprite != null)
+        {
+            Transform borderT = preview.transform.Find("PreviewBorder");
+            Image border;
+            if (borderT != null)
+            {
+                border = borderT.GetComponent<Image>();
+            }
+            else
+            {
+                GameObject borderGO = new("PreviewBorder", typeof(RectTransform), typeof(Image));
+                RectTransform borderRt = (RectTransform)borderGO.transform;
+                borderRt.SetParent(preview.transform, false);
+                borderRt.anchorMin = Vector2.zero;
+                borderRt.anchorMax = Vector2.one;
+                borderRt.offsetMin = Vector2.zero;
+                borderRt.offsetMax = Vector2.zero;
+                border = borderGO.GetComponent<Image>();
+                border.raycastTarget = false;
+            }
+
+            border.sprite = stylePreviewBorderSprite;
+            border.type = Image.Type.Simple;
+            border.color = Color.white;
+        }
+
         return preview;
+    }
+
+    private static void EnsureStylePreviewRoundedSprite()
+    {
+        if (stylePreviewRoundedSprite != null)
+        {
+            return;
+        }
+
+        const int size = 32;
+        const int scale = 4;
+        int texSize = size * scale;
+        float radius = 6f * scale;
+        const float aa = 1.1f;
+
+        Texture2D texture = new(texSize, texSize, TextureFormat.ARGB32, false)
+        {
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+
+        Color32[] pixels = new Color32[texSize * texSize];
+        Vector2 half = new Vector2((texSize * 0.5f) - 0.5f, (texSize * 0.5f) - 0.5f);
+        for (int y = 0; y < texSize; y++)
+        {
+            for (int x = 0; x < texSize; x++)
+            {
+                Vector2 p = new Vector2((x + 0.5f) - (texSize * 0.5f), (y + 0.5f) - (texSize * 0.5f));
+                float dist = SignedDistanceRoundedRect(p, half, radius);
+                float alpha = Mathf.Clamp01((aa - dist) / aa);
+                pixels[(y * texSize) + x] = new Color(1f, 1f, 1f, alpha);
+            }
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
+        stylePreviewRoundedSprite = Sprite.Create(texture, new Rect(0f, 0f, texSize, texSize), new Vector2(0.5f, 0.5f), 100f * scale);
+    }
+
+    private static void EnsureStylePreviewBorderSprite()
+    {
+        if (stylePreviewBorderSprite != null)
+        {
+            return;
+        }
+
+        const int size = 32;
+        const int scale = 4;
+        int texSize = size * scale;
+        float radius = 6f * scale;
+        float border = 2f * scale;
+        const float aa = 1.1f;
+
+        Texture2D texture = new(texSize, texSize, TextureFormat.ARGB32, false)
+        {
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+
+        Color32[] pixels = new Color32[texSize * texSize];
+        Vector2 outerHalf = new Vector2((texSize * 0.5f) - 0.5f, (texSize * 0.5f) - 0.5f);
+        Vector2 innerHalf = new Vector2(Mathf.Max(1f, outerHalf.x - border), Mathf.Max(1f, outerHalf.y - border));
+        for (int y = 0; y < texSize; y++)
+        {
+            for (int x = 0; x < texSize; x++)
+            {
+                Vector2 p = new Vector2((x + 0.5f) - (texSize * 0.5f), (y + 0.5f) - (texSize * 0.5f));
+                float outerDist = SignedDistanceRoundedRect(p, outerHalf, radius);
+                float innerDist = SignedDistanceRoundedRect(p, innerHalf, Mathf.Max(1f, radius - border));
+                float outerCoverage = Mathf.Clamp01((aa - outerDist) / aa);
+                float innerCoverage = Mathf.Clamp01((aa - innerDist) / aa);
+                float borderCoverage = Mathf.Clamp01(outerCoverage - innerCoverage);
+                pixels[(y * texSize) + x] = new Color(1f, 1f, 1f, borderCoverage);
+            }
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
+        stylePreviewBorderSprite = Sprite.Create(texture, new Rect(0f, 0f, texSize, texSize), new Vector2(0.5f, 0.5f), 100f * scale);
+    }
+
+    private static Image GetOrCreateLineIcon(GameObject buttonGO, string name)
+    {
+        Transform existing = buttonGO.transform.Find(name);
+        Image icon;
+        if (existing != null)
+        {
+            icon = existing.GetComponent<Image>();
+        }
+        else
+        {
+            GameObject iconGO = new(name, typeof(RectTransform), typeof(Image));
+            RectTransform iconRt = (RectTransform)iconGO.transform;
+            iconRt.SetParent(buttonGO.transform, false);
+            iconRt.anchorMin = new Vector2(0.5f, 0.5f);
+            iconRt.anchorMax = new Vector2(0.5f, 0.5f);
+            iconRt.pivot = new Vector2(0.5f, 0.5f);
+            iconRt.sizeDelta = new Vector2(StyleColorPreviewSize, StyleColorPreviewSize);
+            icon = iconGO.GetComponent<Image>();
+            icon.raycastTarget = false;
+        }
+
+        return icon;
+    }
+
+    private static Sprite CreateBorderModeIconSprite(int mode)
+    {
+        const int size = 32;
+        Texture2D texture = new(size, size, TextureFormat.ARGB32, false)
+        {
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+
+        Color32[] pixels = new Color32[size * size];
+        int thickness = mode switch
+        {
+            1 => 1,
+            2 => 2,
+            3 => 3,
+            _ => 2
+        };
+
+        if (mode == 0)
+        {
+            const int xThickness = 1;
+            for (int i = 6; i < size - 6; i++)
+            {
+                DrawThickPoint(pixels, size, i, i, xThickness);
+                DrawThickPoint(pixels, size, i, size - 1 - i, xThickness);
+            }
+
+            DrawFlatCap(pixels, size, 6, 6, xThickness);
+            DrawFlatCap(pixels, size, size - 7, size - 7, xThickness);
+            DrawFlatCap(pixels, size, 6, size - 7, xThickness);
+            DrawFlatCap(pixels, size, size - 7, 6, xThickness);
+        }
+        else
+        {
+            int y = size / 2;
+            for (int x = 3; x < size - 3; x++)
+            {
+                for (int o = -thickness; o <= thickness; o++)
+                {
+                    SetPixel(pixels, size, x, y + o);
+                }
+            }
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
+        return Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+    }
+
+    private static Sprite CreateBorderPatternIconSprite(int mode)
+    {
+        const int size = 32;
+        Texture2D texture = new(size, size, TextureFormat.ARGB32, false)
+        {
+            filterMode = FilterMode.Point,
+            wrapMode = TextureWrapMode.Clamp
+        };
+
+        Color32[] pixels = new Color32[size * size];
+        const int lineThickness = 2;
+        const int y = 16;
+        const int start = 4;
+        const int end = 27;
+
+        if (mode == 0)
+        {
+            DrawSegment(pixels, size, start, end, y, lineThickness);
+        }
+        else if (mode == 1)
+        {
+            int mid = (start + end) / 2;
+            DrawSegment(pixels, size, start, mid - 5, y, lineThickness);
+            DrawSegment(pixels, size, mid + 5, end, y, lineThickness);
+        }
+        else if (mode == 2)
+        {
+            DrawSegment(pixels, size, 4, 6, y, lineThickness);
+            DrawSegment(pixels, size, 14, 16, y, lineThickness);
+            DrawSegment(pixels, size, 24, 26, y, lineThickness);
+        }
+        else
+        {
+            int len = 10;
+            int cx = 8;
+            int cy = 8;
+            for (int i = 0; i < len; i++)
+            {
+                DrawThickPoint(pixels, size, cx + i, cy, lineThickness);
+                DrawThickPoint(pixels, size, cx, cy + i, lineThickness);
+            }
+        }
+
+        texture.SetPixels32(pixels);
+        texture.Apply(false, false);
+        return Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+    }
+
+    private static void DrawSegment(Color32[] pixels, int size, int xStart, int xEnd, int y, int thickness)
+    {
+        for (int x = xStart; x <= xEnd; x++)
+        {
+            DrawThickPoint(pixels, size, x, y, thickness);
+        }
+    }
+
+    private static void DrawFlatCap(Color32[] pixels, int size, int x, int y, int halfThickness)
+    {
+        for (int ox = -halfThickness; ox <= halfThickness; ox++)
+        {
+            for (int oy = -halfThickness; oy <= halfThickness; oy++)
+            {
+                SetPixel(pixels, size, x + ox, y + oy);
+            }
+        }
+    }
+
+    private static void DrawThickPoint(Color32[] pixels, int size, int x, int y, int thickness)
+    {
+        for (int ox = -thickness; ox <= thickness; ox++)
+        {
+            for (int oy = -thickness; oy <= thickness; oy++)
+            {
+                SetPixel(pixels, size, x + ox, y + oy);
+            }
+        }
+    }
+
+    private static void SetPixel(Color32[] pixels, int size, int x, int y)
+    {
+        if (x < 0 || y < 0 || x >= size || y >= size)
+        {
+            return;
+        }
+
+        pixels[(y * size) + x] = Color.white;
+    }
+
+    private static float SignedDistanceRoundedRect(Vector2 p, Vector2 halfExtents, float radius)
+    {
+        float rx = Mathf.Max(1f, halfExtents.x - radius);
+        float ry = Mathf.Max(1f, halfExtents.y - radius);
+        Vector2 q = new Vector2(Mathf.Abs(p.x), Mathf.Abs(p.y)) - new Vector2(rx, ry);
+        Vector2 outside = new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f));
+        float outsideLen = outside.magnitude;
+        float inside = Mathf.Min(Mathf.Max(q.x, q.y), 0f);
+        return outsideLen + inside - radius;
     }
 
     // --- Action button factory ---
@@ -897,6 +1203,8 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         copiedStyle = new CopiedStyle
         {
             BorderMode = activeController.BorderMode,
+            BorderPatternMode = activeController.BorderPatternMode,
+            TextStyleMode = activeController.TextStyleMode,
             BackgroundMode = activeController.BackgroundMode,
             TextColorMode = activeController.TextColorMode
         };
@@ -913,10 +1221,34 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         }
 
         activeController.SetBorderMode(copiedStyle.BorderMode);
+        activeController.SetBorderPatternMode(copiedStyle.BorderPatternMode);
+        activeController.SetTextStyleMode(copiedStyle.TextStyleMode);
         activeController.SetBackgroundMode(copiedStyle.BackgroundMode);
         activeController.SetTextColorMode(copiedStyle.TextColorMode);
         RefreshStyleButtons();
         UpdateCopyPasteButtons();
+    }
+
+    private void OnBorderPatternModeClicked()
+    {
+        if (!isOpen || activeController == null)
+        {
+            return;
+        }
+
+        activeController.CycleBorderPatternMode();
+        RefreshStyleButtons();
+    }
+
+    private void OnTextStyleModeClicked()
+    {
+        if (!isOpen || activeController == null)
+        {
+            return;
+        }
+
+        activeController.CycleTextStyleMode();
+        RefreshStyleButtons();
     }
 
     private void RefreshStyleButtons()
@@ -928,7 +1260,43 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
         if (borderModeText != null)
         {
-            borderModeText.text = activeController.BorderMode.ToString();
+            borderModeText.text = string.Empty;
+        }
+
+        if (borderModeIcon != null)
+        {
+            Sprite old = borderModeIcon.sprite;
+            borderModeIcon.sprite = CreateBorderModeIconSprite(activeController.BorderMode);
+            borderModeIcon.color = Color.white;
+            if (old != null)
+            {
+                UnityEngine.Object.Destroy(old.texture);
+                UnityEngine.Object.Destroy(old);
+            }
+        }
+
+        if (textStyleModeText != null)
+        {
+            textStyleModeText.text = "A";
+            textStyleModeText.fontStyle = activeController.TextStyleMode switch
+            {
+                1 => FontStyles.Bold,
+                2 => FontStyles.Italic,
+                3 => FontStyles.Underline,
+                _ => FontStyles.Normal
+            };
+        }
+
+        if (borderPatternIcon != null)
+        {
+            Sprite old = borderPatternIcon.sprite;
+            borderPatternIcon.sprite = CreateBorderPatternIconSprite(activeController.BorderPatternMode);
+            borderPatternIcon.color = Color.white;
+            if (old != null)
+            {
+                UnityEngine.Object.Destroy(old.texture);
+                UnityEngine.Object.Destroy(old);
+            }
         }
 
         if (backgroundColorPreview != null)
