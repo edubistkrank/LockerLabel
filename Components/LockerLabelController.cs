@@ -57,7 +57,7 @@ internal sealed class LockerLabelController : MonoBehaviour
     private const string RuntimeLabelRootName = "LockerLabelVanilla";
     private const float LabelSizeScale = 0.20f;
 
-    private static readonly Vector3 WorldLabelLocalPosition = new(0f, 1.8f, 0.265f);
+    private static readonly Vector3 WorldLabelLocalPosition = new(0f, 1.82f, 0.265f);
     private static readonly Vector3 WorldLabelLocalEuler = new(0f, 180f, 0f);
     private static readonly Vector3 WorldLabelLocalScale = Vector3.one * 0.01f;
 
