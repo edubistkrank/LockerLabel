@@ -763,34 +763,16 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
             return;
         }
 
-        const int size = 32;
-        const int scale = 4;
-        int texSize = size * scale;
-        float radius = 6f * scale;
-        const float aa = 1.1f;
-
-        Texture2D texture = new(texSize, texSize, TextureFormat.ARGB32, false)
-        {
-            filterMode = FilterMode.Bilinear,
-            wrapMode = TextureWrapMode.Clamp
-        };
-
-        Color32[] pixels = new Color32[texSize * texSize];
-        Vector2 half = new Vector2((texSize * 0.5f) - 0.5f, (texSize * 0.5f) - 0.5f);
-        for (int y = 0; y < texSize; y++)
-        {
-            for (int x = 0; x < texSize; x++)
-            {
-                Vector2 p = new Vector2((x + 0.5f) - (texSize * 0.5f), (y + 0.5f) - (texSize * 0.5f));
-                float dist = SignedDistanceRoundedRect(p, half, radius);
-                float alpha = Mathf.Clamp01((aa - dist) / aa);
-                pixels[(y * texSize) + x] = new Color(1f, 1f, 1f, alpha);
-            }
-        }
-
-        texture.SetPixels32(pixels);
-        texture.Apply(false, false);
-        stylePreviewRoundedSprite = Sprite.Create(texture, new Rect(0f, 0f, texSize, texSize), new Vector2(0.5f, 0.5f), 100f * scale);
+        stylePreviewRoundedSprite = UiSpriteFactory.CreateRoundedSprite(
+            32,
+            32,
+            6f,
+            0f,
+            Color.white,
+            Color.white,
+            4,
+            1.1f,
+            FilterMode.Bilinear);
     }
 
     private static void EnsureStylePreviewBorderSprite()
@@ -800,39 +782,16 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
             return;
         }
 
-        const int size = 32;
-        const int scale = 4;
-        int texSize = size * scale;
-        float radius = 6f * scale;
-        float border = 2f * scale;
-        const float aa = 1.1f;
-
-        Texture2D texture = new(texSize, texSize, TextureFormat.ARGB32, false)
-        {
-            filterMode = FilterMode.Bilinear,
-            wrapMode = TextureWrapMode.Clamp
-        };
-
-        Color32[] pixels = new Color32[texSize * texSize];
-        Vector2 outerHalf = new Vector2((texSize * 0.5f) - 0.5f, (texSize * 0.5f) - 0.5f);
-        Vector2 innerHalf = new Vector2(Mathf.Max(1f, outerHalf.x - border), Mathf.Max(1f, outerHalf.y - border));
-        for (int y = 0; y < texSize; y++)
-        {
-            for (int x = 0; x < texSize; x++)
-            {
-                Vector2 p = new Vector2((x + 0.5f) - (texSize * 0.5f), (y + 0.5f) - (texSize * 0.5f));
-                float outerDist = SignedDistanceRoundedRect(p, outerHalf, radius);
-                float innerDist = SignedDistanceRoundedRect(p, innerHalf, Mathf.Max(1f, radius - border));
-                float outerCoverage = Mathf.Clamp01((aa - outerDist) / aa);
-                float innerCoverage = Mathf.Clamp01((aa - innerDist) / aa);
-                float borderCoverage = Mathf.Clamp01(outerCoverage - innerCoverage);
-                pixels[(y * texSize) + x] = new Color(1f, 1f, 1f, borderCoverage);
-            }
-        }
-
-        texture.SetPixels32(pixels);
-        texture.Apply(false, false);
-        stylePreviewBorderSprite = Sprite.Create(texture, new Rect(0f, 0f, texSize, texSize), new Vector2(0.5f, 0.5f), 100f * scale);
+        stylePreviewBorderSprite = UiSpriteFactory.CreateRoundedSprite(
+            32,
+            32,
+            6f,
+            2f,
+            new Color(0f, 0f, 0f, 0f),
+            Color.white,
+            4,
+            1.1f,
+            FilterMode.Bilinear);
     }
 
     private static Image GetOrCreateLineIcon(GameObject buttonGO, string name)
@@ -994,17 +953,6 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
         }
 
         pixels[(y * size) + x] = Color.white;
-    }
-
-    private static float SignedDistanceRoundedRect(Vector2 p, Vector2 halfExtents, float radius)
-    {
-        float rx = Mathf.Max(1f, halfExtents.x - radius);
-        float ry = Mathf.Max(1f, halfExtents.y - radius);
-        Vector2 q = new Vector2(Mathf.Abs(p.x), Mathf.Abs(p.y)) - new Vector2(rx, ry);
-        Vector2 outside = new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f));
-        float outsideLen = outside.magnitude;
-        float inside = Mathf.Min(Mathf.Max(q.x, q.y), 0f);
-        return outsideLen + inside - radius;
     }
 
     // --- Action button factory ---

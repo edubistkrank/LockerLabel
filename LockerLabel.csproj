@@ -103,6 +103,7 @@
     <Compile Include="Components\CustomLockerLabelPopup.cs" />
     <Compile Include="Components\LockerLabelController.cs" />
     <Compile Include="Components\SwatchColorPicker.cs" />
+    <Compile Include="Components\UiSpriteFactory.cs" />
     <Compile Include="Patches\StorageContainerPatch.cs" />
     <Compile Include="Plugin.cs" />
     <Compile Include="PluginInfo.cs" />

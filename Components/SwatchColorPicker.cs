@@ -127,13 +127,16 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         panelRt.anchoredPosition = Vector2.zero;
 
         Image panelImage = panel.GetComponent<Image>();
-        panelSprite = CreateRoundedSprite(
+        panelSprite = UiSpriteFactory.CreateRoundedSprite(
             Mathf.CeilToInt(panelWidth),
             Mathf.CeilToInt(panelHeight),
             PanelCornerRadius,
             BorderThickness,
             new Color(0.12f, 0.12f, 0.12f, 0.96f),
-            Color.white);
+            Color.white,
+            1,
+            0.7f,
+            FilterMode.Bilinear);
         panelImage.sprite = panelSprite;
         panelImage.type = Image.Type.Simple;
         panelImage.color = Color.white;
@@ -187,13 +190,16 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         rt.localScale = Vector3.one;
 
         Image bg = go.GetComponent<Image>();
-        okButtonSprite = CreateRoundedSprite(
+        okButtonSprite = UiSpriteFactory.CreateRoundedSprite(
             Mathf.CeilToInt(OkButtonWidth),
             Mathf.CeilToInt(OkButtonHeight),
             ButtonCornerRadius,
             BorderThickness,
             new Color(0.26f, 0.26f, 0.26f, 1f),
-            Color.white);
+            Color.white,
+            1,
+            0.7f,
+            FilterMode.Bilinear);
         bg.sprite = okButtonSprite;
         bg.type = Image.Type.Simple;
         bg.color = Color.white;
@@ -388,13 +394,16 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         }
 
         int size = Mathf.CeilToInt(CellSize);
-        swatchRoundedSprite = CreateRoundedSprite(
+        swatchRoundedSprite = UiSpriteFactory.CreateRoundedSprite(
             size,
             size,
             3f,
             0f,
             Color.white,
-            Color.white);
+            Color.white,
+            1,
+            0.7f,
+            FilterMode.Bilinear);
 
         return swatchRoundedSprite;
     }
@@ -407,13 +416,16 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         }
 
         int ringSize = Mathf.CeilToInt(CellSize + 6f);
-        selectionRingSprite = CreateRoundedSprite(
+        selectionRingSprite = UiSpriteFactory.CreateRoundedSprite(
             ringSize,
             ringSize,
             2f,
             SelectionBorderThickness,
             new Color(0f, 0f, 0f, 0f),
-            Color.white);
+            Color.white,
+            1,
+            0.7f,
+            FilterMode.Bilinear);
 
         return selectionRingSprite;
     }
@@ -435,76 +447,4 @@ internal sealed class SwatchColorPicker : MonoBehaviour
         sprite = null;
     }
 
-    private static Sprite CreateRoundedSprite(int width, int height, float radius, float borderThickness, Color fillColor, Color borderColor)
-    {
-        const int scale = 1;
-        int w = Mathf.Max(4, width) * scale;
-        int h = Mathf.Max(4, height) * scale;
-        float r = Mathf.Clamp(radius, 1f, Mathf.Min(w, h) * 0.5f);
-        float border = Mathf.Clamp(borderThickness, 0f, r);
-        const float aa = 0.7f;
-
-        Texture2D texture = new Texture2D(w, h, TextureFormat.ARGB32, false)
-        {
-            filterMode = FilterMode.Bilinear,
-            wrapMode = TextureWrapMode.Clamp
-        };
-
-        Color32[] pixels = new Color32[w * h];
-        for (int y = 0; y < h; y++)
-        {
-            for (int x = 0; x < w; x++)
-            {
-                Vector2 p = new Vector2((x + 0.5f) - (w * 0.5f), (y + 0.5f) - (h * 0.5f));
-                Vector2 outerHalf = new Vector2((w * 0.5f) - 0.5f, (h * 0.5f) - 0.5f);
-                Vector2 innerHalf = new Vector2(Mathf.Max(1f, outerHalf.x - border), Mathf.Max(1f, outerHalf.y - border));
-
-                float outerDist = SignedDistanceRoundedRect(p, outerHalf, r);
-                float outerCoverage = Mathf.Clamp01((aa - outerDist) / aa);
-                float innerCoverage;
-                float borderCoverage;
-
-                if (border <= 0f)
-                {
-                    innerCoverage = outerCoverage;
-                    borderCoverage = 0f;
-                }
-                else
-                {
-                    float innerDist = SignedDistanceRoundedRect(p, innerHalf, Mathf.Max(1f, r - border));
-                    innerCoverage = Mathf.Clamp01((aa - innerDist) / aa);
-                    borderCoverage = Mathf.Clamp01(outerCoverage - innerCoverage);
-                }
-
-                Color color = Color.clear;
-                if (borderCoverage > 0f)
-                {
-                    color = Color.Lerp(color, borderColor, borderCoverage);
-                }
-
-                if (innerCoverage > 0f)
-                {
-                    color = Color.Lerp(color, fillColor, innerCoverage);
-                }
-
-                pixels[(y * w) + x] = color;
-            }
-        }
-
-        texture.SetPixels32(pixels);
-        texture.Apply(false, false);
-
-        return Sprite.Create(texture, new Rect(0f, 0f, w, h), new Vector2(0.5f, 0.5f), 100f * scale);
-    }
-
-    private static float SignedDistanceRoundedRect(Vector2 p, Vector2 halfExtents, float radius)
-    {
-        float rx = Mathf.Max(1f, halfExtents.x - radius);
-        float ry = Mathf.Max(1f, halfExtents.y - radius);
-        Vector2 q = new Vector2(Mathf.Abs(p.x), Mathf.Abs(p.y)) - new Vector2(rx, ry);
-        Vector2 outside = new Vector2(Mathf.Max(q.x, 0f), Mathf.Max(q.y, 0f));
-        float outsideLen = outside.magnitude;
-        float inside = Mathf.Min(Mathf.Max(q.x, q.y), 0f);
-        return outsideLen + inside - radius;
-    }
 }
