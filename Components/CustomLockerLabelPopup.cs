@@ -1815,6 +1815,9 @@ internal sealed class CustomLockerLabelPopup : uGUI_InputGroup, uGUI_IButtonRece
 
         CloseSwatchPicker();
 
+        GameInput.ClearInput();
+        Input.ResetInputAxes();
+
         if (!submit)
         {
             activeController?.UpdateLabelPreview(originalText);
