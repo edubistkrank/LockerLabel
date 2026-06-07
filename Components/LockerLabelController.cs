@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Reflection;
+using LockerLabel;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -850,12 +851,7 @@ internal sealed class LockerLabelController : MonoBehaviour
             return;
         }
 
-        storageContainer.storageLabel = string.IsNullOrWhiteSpace(customLabel) ? DefaultStorageLabelKey : customLabel;
-        if (ItemsContainerLabelField != null && storageContainer.container != null)
-        {
-            ItemsContainerLabelField.SetValue(storageContainer.container,
-                string.IsNullOrWhiteSpace(customLabel) ? DefaultStorageLabelKey : customLabel);
-        }
+        ApplyContainerLabel();
 
         string currentId = ComputeSaveId();
         if (!string.Equals(saveId, currentId, StringComparison.Ordinal))
@@ -904,6 +900,8 @@ internal sealed class LockerLabelController : MonoBehaviour
             return;
         }
 
+        ApplyContainerLabel();
+
         if (persist)
         {
             SaveState();
@@ -912,6 +910,25 @@ internal sealed class LockerLabelController : MonoBehaviour
         SetWorldLabelText(customLabel);
         ApplyVisualStyle();
         UpdateLabelVisibility();
+    }
+
+    private void ApplyContainerLabel()
+    {
+        if (storageContainer == null)
+        {
+            return;
+        }
+
+        bool syncContainerTitle = Plugin.SyncContainerTitleWithLabel;
+        string effectiveLabel = syncContainerTitle && !string.IsNullOrWhiteSpace(customLabel)
+            ? customLabel
+            : DefaultStorageLabelKey;
+        storageContainer.storageLabel = effectiveLabel;
+
+        if (ItemsContainerLabelField != null && storageContainer.container != null)
+        {
+            ItemsContainerLabelField.SetValue(storageContainer.container, effectiveLabel);
+        }
     }
 
     internal void PersistCurrentStyle()
