@@ -66,9 +66,6 @@ internal static class StorageContainerPatch
             HandReticle.main.SetText(HandReticle.TextType.Hand, controller.GetRenameHoverText(), false, GameInput.Button.LeftHand);
             HandReticle.main.SetIcon(HandReticle.IconType.Rename, 1f);
         }
-
-        string labelText = controller.GetDisplayLabel();
-        HandReticle.main.SetText(HandReticle.TextType.HandSubscript, labelText, !string.IsNullOrWhiteSpace(labelText), GameInput.Button.None);
     }
 
     [HarmonyPatch(nameof(StorageContainer.OnHandClick))]
