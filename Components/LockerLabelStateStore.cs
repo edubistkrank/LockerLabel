@@ -122,9 +122,9 @@ internal static class LockerLabelStateStore
 
     internal static void CommitPendingToSlot()
     {
-        EnsureLoaded();
         if (!hasPendingChanges)
         {
+            EnsureLoaded();
             return;
         }
 
@@ -154,13 +154,14 @@ internal static class LockerLabelStateStore
         {
         }
 
-        if (saveOperation.GetSuccessful())
+        if (!saveOperation.GetSuccessful())
         {
-            hasPendingChanges = false;
+            Plugin.Log?.LogWarning($"[LockerLabel] Write store failed for slot '{slot}': {saveOperation.errorMessage}");
             return;
         }
 
-        Plugin.Log?.LogWarning($"[LockerLabel] Write store failed: {saveOperation.errorMessage}");
+        hasPendingChanges = false;
+        loadedSlot = slot;
     }
 
     internal static void ResetForReload()
